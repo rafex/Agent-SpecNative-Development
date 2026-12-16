@@ -70,7 +70,7 @@ completion_evidence = ["Template-Project-Agents-AI/AGENTS.md reescrito como enru
 
 Reducir `AGENTS.md` a enrutamiento y reglas esenciales. La tabla de herramientas se elimina porque el MCP ya la publica.
 
-### TASK-CONTEXTO-EFICIEN-0004 - Un solo MCP consumido con versión fijada
+### TASK-CONTEXTO-EFICIEN-0004 - Un solo MCP: el que despliega el framework
 
 > **Update 2026-12-16T00:17:03Z:** Parte del framework hecha en TASK-0007. Bloqueada por TASK-0008 (release publico del framework, requiere autorizacion del usuario): el agente solo puede fijar un tag y digest que ya existan. Nada del agente se ha modificado aun; el fork sigue en uso.
 
@@ -87,18 +87,18 @@ Reducir `AGENTS.md` a enrutamiento y reglas esenciales. La tabla de herramientas
 
 ```toml
 id = "TASK-CONTEXTO-EFICIEN-0004"
-title = "Un solo MCP consumido con versión fijada"
+title = "Un solo MCP: el que despliega el framework"
 state = "blocked"
 priority = "p1"
 owner = "rafex"
 labels = ["estructura"]
-dependencies = ["TASK-CONTEXTO-EFICIEN-0002", "TASK-CONTEXTO-EFICIEN-0007", "TASK-CONTEXTO-EFICIEN-0008"]
+dependencies = ["TASK-CONTEXTO-EFICIEN-0002", "TASK-CONTEXTO-EFICIEN-0007"]
 expected_files = ["pilot/src/specnative_pilot/mcp_server.py", "pilot/src/specnative_pilot/mcp_launcher.py", "pilot/src/specnative_pilot/mcp.py", "pilot/src/specnative_pilot/mcp_provider.py", "pilot/src/specnative_pilot/session.py", ".specnative/specnative_mcp.py", "pilot/pyproject.toml"]
-close_criteria = "El agente no mantiene una copia del servidor MCP; usa el del framework con versión fijada y la suite de pruebas del piloto pasa."
+close_criteria = "El agente no mantiene una copia del servidor MCP: usa el que el framework despliega (proyecto, global o release verificado), exige por capacidad las herramientas de escritura con un error que dice cómo actualizar, y la suite de pruebas del piloto pasa."
 validation = ["pytest -q pilot/tests", "asn-mcp --repo ."]
 ```
 
-Eliminar el fork de `mcp_server.py` sin añadir código duplicado. Plan: (1) reutilizar en `mcp_provider.py` la descarga con verificación SHA-256 que ya existe, parametrizada por tag, para generar en el build una copia incluida desde el release fijado (gitignored, dentro del wheel); (2) una sola función que devuelva el comando del MCP incluido, usada por `mcp.py` y por el lanzador en lugar de las dos cadenas `-m specnative_pilot.mcp_server`, arrancándolo con `--enable-write-tools`; (3) `session.py` pasa a `context_snapshot(initiative, full=True)` cuando la spec existe, porque `write_spec` y `write_tasks` reemplazan el documento completo; (4) el wrapper `.specnative/specnative_mcp.py` deja de importar el fork; (5) comprobación de versión mínima por capacidad en lugar de un pin rígido en el remoto. Depende de TASK-0007 (hecha) y de TASK-0008 (release, requiere autorización del usuario). Antes, inventariar qué difiere y llevar al framework lo que el agente necesita.
+Eliminar el fork de `mcp_server.py` sin añadir código duplicado. Por DEC-0006 se descartó la copia incluida generada en el build: el agente reutiliza el MCP global que el framework ya despliega con `install.py --global`. El lanzador resuelve proyecto, global, release verificado y, si no hay ninguno, termina con instrucciones. Las escrituras aprobadas van por un segundo proceso del mismo servidor con `--enable-write-tools`. `session.py` pide `context_snapshot(initiative, full=True)` cuando la spec existe, porque `write_spec` y `write_tasks` reemplazan el documento completo. Requisito operativo, no de código: para escribir hace falta un framework con herramientas de escritura, es decir, el release de TASK-0008.
 
 ### TASK-CONTEXTO-EFICIEN-0005 - Superficie de herramientas por perfil
 

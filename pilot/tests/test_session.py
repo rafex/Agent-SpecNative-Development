@@ -241,3 +241,16 @@ def test_manager_logs_preflight_failure_without_returning_log_to_client(tmp_path
     assert result["status"] == "preflight_failed"
     assert len(calls) == 1
     assert calls[0][0][0] == "agent_mcp_preflight"
+
+
+def test_an_existing_spec_is_requested_whole_because_an_approved_write_replaces_it(tmp_path, monkeypatch):
+    spec = tmp_path / "spec-native" / "specs" / "demo" / "SPEC.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text("# SPEC.md\n", encoding="utf-8")
+    current = session(tmp_path, monkeypatch)
+    assert ("context_snapshot", {"initiative": "demo", "full": True}) in current.mcp.calls
+
+
+def test_a_new_initiative_gets_the_compact_project_snapshot(tmp_path, monkeypatch):
+    current = session(tmp_path, monkeypatch)
+    assert ("context_snapshot", {"initiative": ""}) in current.mcp.calls

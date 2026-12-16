@@ -115,7 +115,12 @@ class AgentSession:
                     "consulta PRODUCT, ROADMAP o decisiones con herramientas MCP de lectura si son necesarias."
                 )
         else:
-            context = str(mcp.call("context_snapshot", initiative=initiative if spec_path.exists() else ""))
+            if spec_path.exists():
+                # An approved write replaces the whole document, so the model must see all of it:
+                # the compact snapshot omits parts and rewriting from it would silently delete them.
+                context = str(mcp.call("context_snapshot", initiative=initiative, full=True))
+            else:
+                context = str(mcp.call("context_snapshot", initiative=""))
         agent = SpecNativeAgent(model, mcp, initiative, config.question_mode, config.max_steps)
         history_path = database_path(config.repo, "memory") if config.history else None
         history = HistoryStore(history_path)

@@ -59,7 +59,7 @@ Incluye:
   bajo demanda por referencia o tag (L2).
 - `context_snapshot` con presupuesto de tokens.
 - `AGENTS.md` mínimo del template que enruta y no duplica el esquema del MCP.
-- Una sola implementación del MCP consumida por el agente con versión fijada.
+- Una sola implementación del MCP, la del framework, consumida por el agente.
 - Superficie de herramientas por perfil.
 - Perfil de instalación `starter` y conversación en lenguaje llano en `asn`.
 - Un script de medición reproducible usado como prueba de aceptación.
@@ -80,8 +80,10 @@ Excluye:
   pedirlo con `read_spec` o `read_context_artifact`.
 - RF-3: El `AGENTS.md` del template enruta a `brief()` y a `spec-native/` sin
   tabla de herramientas.
-- RF-4: El agente usa el MCP del framework como dependencia con versión
-  fijada; no mantiene un fork.
+- RF-4: El agente usa el MCP que el framework despliega (el global que instala
+  `install.py --global`) y no mantiene un fork ni una copia. La versión no se
+  fija en el agente: exige por capacidad las herramientas que necesita
+  (DEC-0006).
 - RF-5: Un perfil de herramientas reducido expone sólo las operaciones básicas;
   el perfil completo sigue disponible.
 - RF-6: El perfil `starter` instala sólo PRODUCT, SPEC y TASKS más lo mínimo

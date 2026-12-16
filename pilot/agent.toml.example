@@ -18,9 +18,11 @@ reasoning_effort = ""
 # Groq service tier for any chat model: auto (default), on_demand, flex, performance.
 # service_tier = "auto"
 
-[mcp]
-python = ".specnative/.venv/bin/python"
-script = ".specnative/specnative_mcp.py"
+# Optional. Without it ASN uses the project's .specnative/specnative_mcp.py or the global MCP
+# that the framework installs once per user (python3 install.py --global).
+# [mcp]
+# python = "/path/to/venv/bin/python"
+# script = "/path/to/specnative_mcp.py"
 
 # Optional secure credential providers. With backend = "auto", ASN checks
 # agent.secrets.yaml, then agent.gopass.toml, then the legacy environment.

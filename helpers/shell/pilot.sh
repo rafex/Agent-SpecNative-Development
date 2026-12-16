@@ -80,7 +80,7 @@ run_tests() {
 }
 
 run_compile() {
-    "$python" -m compileall -q pilot/src .specnative/specnative_mcp.py
+    "$python" -m compileall -q pilot/src
 }
 
 is_supported_python() {

@@ -225,15 +225,19 @@ make install
 ```
 
 `asn` busca el MCP local más cercano en `.specnative/specnative_mcp.py`,
-subiendo por los directorios padre. Si no lo encuentra, usa el MCP incluido
-en el paquete global. Un MCP local encontrado que falle no activa fallback.
+subiendo por los directorios padre. Si no lo encuentra, usa el **MCP global** que
+el framework instala una vez por usuario con `python3 install.py --global`
+(`${XDG_DATA_HOME:-~/.local/share}/specnative`). Un MCP local encontrado que
+falle no activa fallback. ASN ya no trae un servidor MCP propio.
 
-Para el MCP incluido, la ejecución usa una caché remota con TTL de 24 horas.
-Consulta el último release de SpecNative, verifica el digest SHA-256 del asset
-`specnative_mcp.py`, y si falla intenta clonar `main` y usar
+Si no existe ni local ni global, la ejecución usa una caché remota con TTL de 24
+horas. Consulta el último release de SpecNative, verifica el digest SHA-256 del
+asset `specnative_mcp.py`, y si falla intenta clonar `main` y usar
 `tools/specnative_mcp.py`. Si ambas fuentes remotas fallan, conserva la última
-copia cacheada; si no existe, usa la versión interna del paquete. Los archivos
-cacheados viven en `${XDG_CACHE_HOME:-~/.cache}/asn/mcp`.
+copia cacheada; si no existe, termina con un mensaje que indica cómo instalar el
+MCP global. Para guardar los cambios que apruebas, el servidor debe ofrecer
+`write_spec` y `write_tasks` (framework con `--enable-write-tools`); si no, ASN
+lo dice y explica cómo actualizar. Los archivos cacheados viven en `${XDG_CACHE_HOME:-~/.cache}/asn/mcp`.
 
 Variables de operación:
 
