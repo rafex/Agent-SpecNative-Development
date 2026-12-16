@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from .chunks import split_document
 from .database import database_path, migrate, schema_directory
 
 Export = Callable[[bool], str]
@@ -64,8 +65,56 @@ def fetch_source(export: Export) -> tuple[dict[str, Any], list[str]]:
     return data, []
 
 
-def source_hash(data: dict[str, Any]) -> str:
-    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+@dataclass
+class Document:
+    path: str
+    kind: str
+    doc_id: str | None
+    text: str
+
+
+@dataclass
+class Snapshot:
+    data: dict[str, Any]
+    documents: list[Document]
+    warnings: list[str]
+
+    @property
+    def digest(self) -> str:
+        """Hash of the export and of every document, so a prose edit makes the index stale."""
+        content = {document.path: hashlib.sha256(document.text.encode("utf-8")).hexdigest() for document in self.documents}
+        payload = json.dumps({"export": self.data, "documents": content}, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def read_documents(repo: Path, data: dict[str, Any]) -> tuple[list[Document], list[str]]:
+    """Read the Markdown files the MCP declared in its export; never any other path."""
+    declared = (
+        [("spec", item["_path"], item.get("id")) for item in data.get("specs", []) if item.get("_path")]
+        + [("tasks", item["_path"], item.get("initiative")) for item in data.get("task_files", []) if item.get("_path")]
+        + [("decision", item["_path"], item.get("id")) for item in data.get("decisions", []) if item.get("_path")]
+    )
+    root = repo.resolve()
+    documents, warnings, seen = [], [], set()
+    for kind, relative, doc_id in declared:
+        if relative in seen:
+            continue
+        seen.add(relative)
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root):
+            warnings.append(f"Se ignoró {relative}: queda fuera del repositorio.")
+        elif not path.is_file():
+            warnings.append(f"No se encontró {relative}, declarado por el MCP.")
+        else:
+            documents.append(Document(relative, kind, doc_id, path.read_text(encoding="utf-8")))
+    return documents, warnings
+
+
+def snapshot(repo: Path, export: Export) -> Snapshot:
+    """Everything an index is built from: the MCP export plus the text of the documents it names."""
+    data, warnings = fetch_source(export)
+    documents, missing = read_documents(repo, data)
+    return Snapshot(data, documents, warnings + missing)
 
 
 def _initiative_of(path: str) -> str:
@@ -114,10 +163,25 @@ def _populate(connection: sqlite3.Connection, data: dict[str, Any]) -> dict[str,
     }
 
 
+def _populate_chunks(connection: sqlite3.Connection, documents: list[Document]) -> int:
+    for document in documents:
+        ids: dict[int, int] = {}
+        for chunk in split_document(document.text, Path(document.path).stem):
+            cursor = connection.execute(
+                "INSERT INTO chunks (parent_id, level, doc_path, doc_id, kind, heading, position, text, text_hash) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (ids.get(chunk.parent), chunk.level, document.path, document.doc_id, document.kind,
+                 chunk.heading, chunk.position, chunk.text, chunk.text_hash),
+            )
+            ids[chunk.position] = cursor.lastrowid
+    connection.execute("INSERT INTO chunks_fts(chunks_fts) VALUES ('rebuild')")
+    return connection.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+
+
 def build(repo: Path, export: Export) -> IndexReport:
     """Rebuild the index of *repo* from the MCP, replacing the old file atomically."""
-    data, warnings = fetch_source(export)
-    digest = source_hash(data)
+    captured = snapshot(repo, export)
+    data, warnings, digest = captured.data, captured.warnings, captured.digest
     target = index_path(repo)
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     scratch = target.with_name(target.name + ".building")
@@ -127,6 +191,7 @@ def build(repo: Path, export: Export) -> IndexReport:
         migrate(connection, schema_directory("index"))
         with connection:
             counts = _populate(connection, data)
+            counts["chunks"] = _populate_chunks(connection, captured.documents)
             dangling = connection.execute("SELECT COUNT(*) FROM dangling_dependencies").fetchone()[0]
             meta = {
                 "source_hash": digest,
@@ -158,7 +223,6 @@ def is_current(repo: Path, export: Export) -> tuple[bool, str]:
         return False, "no se puede leer: ejecuta `asn index build`"
     finally:
         connection.close()
-    data, _ = fetch_source(export)
-    if row and row[0] == source_hash(data):
+    if row and row[0] == snapshot(repo, export).digest:
         return True, f"al día (construido {built[0] if built else '?'})"
     return False, "desactualizado: ejecuta `asn index build`"

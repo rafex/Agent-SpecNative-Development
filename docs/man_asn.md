@@ -125,7 +125,15 @@ entera y se puede borrar sin perder nada.
 ```bash
 asn index build --repo .     # reconstruye el índice de forma atómica
 asn index status --repo .    # termina con 0 si está al día y con 1 si no
+asn index search "dependencias entre tareas" --repo .   # busca por palabras
 ```
+
+`asn index search` devuelve los párrafos que mejor coinciden, con su documento y
+su título, sin abrir los archivos completos y sin llamar a ningún modelo. Cada
+documento se guarda en tres niveles enlazados (el documento, sus títulos y los
+párrafos de cada título) y la búsqueda por palabras recorre los párrafos. El
+índice detecta también los cambios en el texto de los documentos, no sólo en sus
+metadatos.
 
 Se alimenta de `export_index(detailed=True)` del MCP del framework. Con un MCP
 que aún no lo ofrece, indexa las specs y avisa de lo que falta.

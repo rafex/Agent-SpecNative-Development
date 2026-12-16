@@ -20,7 +20,9 @@ def main(preflight_default: bool = False) -> int:
     parser = argparse.ArgumentParser(description="Piloto interactivo de definición SpecNative")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("command", nargs="?", choices=["setup", "secrets", "history", "models", "index"], help="Acción administrativa del proyecto")
-    parser.add_argument("subcommand", nargs="?", choices=["init", "list", "export", "clear", "build", "status"], help="Subcomando administrativo")
+    parser.add_argument("subcommand", nargs="?", choices=["init", "list", "export", "clear", "build", "status", "search"], help="Subcomando administrativo")
+    parser.add_argument("query", nargs="?", help="Texto que busca `asn index search`")
+    parser.add_argument("--limit", type=int, default=5, help="Resultados de `asn index search`")
     parser.add_argument("--repo", type=Path, help="Repositorio destino (por defecto, cwd o su proyecto SpecNative)")
     parser.add_argument("--auth", action="store_true", help="Configura credenciales ASN cifradas con SOPS/age")
     parser.add_argument("--test", action="store_true", help="Valida URL, modelo y token con una petición corta vía curl")
@@ -146,10 +148,29 @@ def main(preflight_default: bool = False) -> int:
         print("Historial local borrado.")
         return 0
     if args.command == "index":
-        if args.subcommand not in {"build", "status"}:
-            parser.error("usa `asn index build|status`")
+        if args.subcommand not in {"build", "status", "search"}:
+            parser.error("usa `asn index build|status|search`")
         if args.test or args.test_mcp or args.auth:
             parser.error("`index` no se combina con pruebas ni autenticación")
+        if args.subcommand == "search":
+            from .project_search import IndexNotReady, search
+
+            if not args.query:
+                parser.error('usa `asn index search "texto"`')
+            repo = args.repo.resolve() if args.repo else resolve_project_repo(Path.cwd())
+            try:
+                hits = search(repo, args.query, max(1, args.limit))
+            except IndexNotReady as error:
+                print(f"No se puede buscar: {error}.")
+                return 1
+            if not hits:
+                print("Sin resultados.")
+                return 0
+            for number, hit in enumerate(hits, 1):
+                print(f"{number}. {hit.path}  ›  {hit.heading}\n   {hit.snippet}")
+            return 0
+        if args.query:
+            parser.error("el texto sólo es válido para `asn index search`")
         from .mcp import SpecNativeMcp
         from .project_index import build, index_path, is_current, mcp_export
 
@@ -168,6 +189,8 @@ def main(preflight_default: bool = False) -> int:
         for warning in report.warnings:
             print(f"  Aviso: {warning}")
         return 0
+    if args.query:
+        parser.error("el texto sólo es válido para `asn index search`")
     if args.subcommand is not None:
         parser.error("el subcomando sólo es válido para `asn secrets init`")
     if args.command == "setup":

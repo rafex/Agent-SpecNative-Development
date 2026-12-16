@@ -125,8 +125,14 @@ def describe_schema(directory: Path) -> str:
             "WHERE type IN ('table', 'view', 'index') AND name NOT LIKE 'sqlite_%' "
             "ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'view' THEN 1 ELSE 2 END, name"
         ).fetchall()
+        virtual = {name: sql for kind, name, sql in connection.execute(
+            "SELECT type, name, sql FROM sqlite_master WHERE sql LIKE 'CREATE VIRTUAL TABLE%'")}
         for kind, name, table in objects:
-            if kind == "table":
+            if any(name.startswith(f"{owner}_") for owner in virtual):
+                continue  # shadow tables that SQLite creates for a virtual table
+            if name in virtual:
+                lines.append("virtual " + " ".join(virtual[name].split()))
+            elif kind == "table":
                 lines.append(f"table {name}")
                 for _, column, declared, notnull, default, primary_key in connection.execute(f'PRAGMA table_info("{name}")'):
                     flags = (" NOT NULL" if notnull else "") + (f" DEFAULT {default}" if default is not None else "")

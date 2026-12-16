@@ -42,6 +42,21 @@ def exporter(data=None, calls=None):
     return export
 
 
+SPEC_TEXT = "# SPEC.md\n\n## Resumen\n\nBuscar por significado.\n\n## Requisitos\n\nDebe usar sqlite-vec.\n"
+TASKS_TEXT = "# TASKS.md\n\n### TASK-X-0001 - Primera\n\nTarea inicial.\n"
+DECISION_TEXT = "# DEC-0001\n\n## Decisión\n\nUsar SQLite.\n"
+
+
+@pytest.fixture(autouse=True)
+def documents(tmp_path):
+    """The index reads the text of the documents the export names, so they must exist."""
+    for relative, text in ((SPEC["_path"], SPEC_TEXT), ("spec-native/tasks/demo/TASKS.md", TASKS_TEXT),
+                           ("spec-native/decisions/DEC-0001-x.md", DECISION_TEXT)):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
 def rows(repo, query, *parameters):
     connection = sqlite3.connect(index_path(repo))
     try:
@@ -56,8 +71,10 @@ def test_build_creates_a_private_versioned_index(tmp_path):
     assert report.path == path and path.name == "index.sqlite3"
     assert oct(path.stat().st_mode & 0o777) == "0o600"
     assert oct(path.parent.stat().st_mode & 0o777) == "0o700"
-    assert rows(tmp_path, "PRAGMA user_version") == [(1,)]
-    assert report.counts == {"specs": 1, "tasks": 4, "task_dependencies": 3, "decisions": 1, "links": 4}
+    assert rows(tmp_path, "PRAGMA user_version") == [(2,)]
+    assert {key: report.counts[key] for key in ("specs", "tasks", "task_dependencies", "decisions", "links")} == {
+        "specs": 1, "tasks": 4, "task_dependencies": 3, "decisions": 1, "links": 4}
+    assert report.counts["chunks"] > 0
     assert report.warnings == []
 
 
@@ -140,6 +157,31 @@ def test_is_current_follows_the_source(tmp_path):
     assert is_current(tmp_path, exporter()) [0] is True
     current, reason = is_current(tmp_path, exporter(source(tasks=[task(1, "todo")])))
     assert current is False and "desactualizado" in reason
+
+
+def test_editing_a_document_without_touching_the_export_makes_the_index_stale(tmp_path):
+    build(tmp_path, exporter())
+    assert is_current(tmp_path, exporter())[0] is True
+    (tmp_path / SPEC["_path"]).write_text(SPEC_TEXT + "\nUn párrafo nuevo.\n", encoding="utf-8")
+    current, reason = is_current(tmp_path, exporter())
+    assert current is False and "desactualizado" in reason
+
+
+def test_a_declared_document_that_does_not_exist_is_reported_not_fatal(tmp_path):
+    (tmp_path / "spec-native/decisions/DEC-0001-x.md").unlink()
+    report = build(tmp_path, exporter())
+    assert any("DEC-0001-x.md" in warning for warning in report.warnings)
+    assert report.counts["decisions"] == 1
+
+
+def test_a_path_outside_the_repository_is_never_read(tmp_path):
+    outside = tmp_path.parent / "secret.md"
+    outside.write_text("# secreto\n\nclave privada\n", encoding="utf-8")
+    data = source()
+    data["decisions"][0]["_path"] = "../secret.md"
+    report = build(tmp_path, exporter(data))
+    assert any("fuera del repositorio" in warning for warning in report.warnings)
+    assert rows(tmp_path, "SELECT COUNT(*) FROM chunks WHERE text LIKE '%clave privada%'") == [(0,)]
 
 
 def test_is_current_survives_an_unreadable_index(tmp_path):

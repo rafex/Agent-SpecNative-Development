@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from specnative_pilot.database import describe_schema, migration_files, schema_directory
+from specnative_pilot.database import describe_schema, schema_directory
 
 CONTRACT = Path(__file__).parents[2] / "docs" / "sqlite-contract.md"
 DATABASES = ("memory", "index")
@@ -41,8 +41,3 @@ def test_the_migration_name_rule_in_the_contract_is_the_one_in_force():
     # The code captures the number with a group; the document does not need to show it.
     without_group = MIGRATION_NAME.pattern.replace("(", "", 1).replace(")", "", 1)
     assert without_group in CONTRACT.read_text(encoding="utf-8")
-
-
-def test_both_databases_start_at_version_one():
-    for name in DATABASES:
-        assert [number for number, _ in migration_files(schema_directory(name))] == [1]

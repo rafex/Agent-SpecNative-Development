@@ -111,7 +111,19 @@ table turns
 
 <!-- schema:index:begin -->
 ```text
-user_version = 1
+user_version = 2
+table chunks
+  id INTEGER PRIMARY KEY
+  parent_id INTEGER
+  level TEXT NOT NULL
+  doc_path TEXT NOT NULL
+  doc_id TEXT
+  kind TEXT NOT NULL
+  heading TEXT NOT NULL
+  position INTEGER NOT NULL
+  text TEXT NOT NULL
+  text_hash TEXT NOT NULL
+virtual CREATE VIRTUAL TABLE chunks_fts USING fts5( heading, text, content = 'paragraphs', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2' )
 table decisions
   id TEXT PRIMARY KEY
   title TEXT
@@ -149,7 +161,11 @@ table tasks
   source TEXT NOT NULL
 view dangling_dependencies
 view dangling_links
+view paragraphs
 view ready_tasks
+index chunks_by_hash ON chunks
+index chunks_by_level ON chunks
+index chunks_by_parent ON chunks
 index dependencies_by_target ON task_dependencies
 index task_files_by_path ON task_files
 index tasks_by_initiative ON tasks
