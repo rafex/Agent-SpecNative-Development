@@ -28,3 +28,4 @@ registrada condiciona el diseno o la implementacion.
 | [DEC-0001](./decisions/DEC-0001-credenciales-asn-globales-y-por-proyecto-con-sop.md) | accepted | Credenciales ASN globales y por proyecto con SOPS/age | asn, credentials, sops, age |
 | [DEC-0002](./decisions/DEC-0002-contexto-por-niveles-y-capa-para-novatos-que.md) | accepted | Contexto por niveles y capa para novatos que sólo traduce | contexto, eficiencia, novatos, mcp |
 | [DEC-0003](./decisions/DEC-0003-esquema-sql-en-archivos-compartidos-e-indice-del-proyecto.md) | accepted | Esquema SQL en archivos compartidos y un índice del proyecto reconstruible | sqlite, rust, migraciones, indice |
+| [DEC-0004](./decisions/DEC-0004-busqueda-semantica-con-sqlite-vec-y-fts5.md) | accepted | Búsqueda semántica con sqlite-vec y FTS5 en el índice del proyecto | sqlite-vec, fts5, busqueda, embeddings |
