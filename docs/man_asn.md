@@ -115,6 +115,21 @@ asn history clear --repo .          # solicita confirmación
 asn history clear --repo . --yes     # confirma sin interacción
 ```
 
+## Índice del proyecto
+
+Una segunda base, `.specnative/agent/index.sqlite3`, guarda una copia
+consultable de `spec-native/`: specs, tareas, dependencias, decisiones y sus
+vínculos. No es fuente de verdad (los Markdown lo siguen siendo): se reconstruye
+entera y se puede borrar sin perder nada.
+
+```bash
+asn index build --repo .     # reconstruye el índice de forma atómica
+asn index status --repo .    # termina con 0 si está al día y con 1 si no
+```
+
+Se alimenta de `export_index(detailed=True)` del MCP del framework. Con un MCP
+que aún no lo ofrece, indexa las specs y avisa de lo que falta.
+
 Antes de iniciar una sesión puedes comprobar la URL, el modelo y el token con:
 
 ```bash

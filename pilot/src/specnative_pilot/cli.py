@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .config import effective_reasoning_effort, load_config
 from .controller import Controller
+from .database import database_path
 from .failure_log import record_failure
 from .mcp_check import AgentMcpTestError, check_agent_mcp
 from . import __version__
@@ -18,8 +19,8 @@ from .secrets import SecretResolutionError, credential_setup_message, missing_cr
 def main(preflight_default: bool = False) -> int:
     parser = argparse.ArgumentParser(description="Piloto interactivo de definición SpecNative")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument("command", nargs="?", choices=["setup", "secrets", "history", "models"], help="Acción administrativa del proyecto")
-    parser.add_argument("subcommand", nargs="?", choices=["init", "list", "export", "clear"], help="Subcomando administrativo")
+    parser.add_argument("command", nargs="?", choices=["setup", "secrets", "history", "models", "index"], help="Acción administrativa del proyecto")
+    parser.add_argument("subcommand", nargs="?", choices=["init", "list", "export", "clear", "build", "status"], help="Subcomando administrativo")
     parser.add_argument("--repo", type=Path, help="Repositorio destino (por defecto, cwd o su proyecto SpecNative)")
     parser.add_argument("--auth", action="store_true", help="Configura credenciales ASN cifradas con SOPS/age")
     parser.add_argument("--test", action="store_true", help="Valida URL, modelo y token con una petición corta vía curl")
@@ -104,7 +105,7 @@ def main(preflight_default: bool = False) -> int:
         from .history import HistoryStore
 
         repo = args.repo.resolve() if args.repo else resolve_project_repo(Path.cwd())
-        history = HistoryStore(repo / ".specnative" / "agent" / "memory.sqlite3")
+        history = HistoryStore(database_path(repo, "memory"))
         if args.subcommand == "list":
             records = history.list_records()
             print(f"Llamadas al modelo: {len(records['calls'])}; turnos guardados: {len(records['turns'])}")
@@ -143,6 +144,29 @@ def main(preflight_default: bool = False) -> int:
             return 0
         history.clear()
         print("Historial local borrado.")
+        return 0
+    if args.command == "index":
+        if args.subcommand not in {"build", "status"}:
+            parser.error("usa `asn index build|status`")
+        if args.test or args.test_mcp or args.auth:
+            parser.error("`index` no se combina con pruebas ni autenticación")
+        from .mcp import SpecNativeMcp
+        from .project_index import build, index_path, is_current, mcp_export
+
+        repo = args.repo.resolve() if args.repo else resolve_project_repo(Path.cwd())
+        with SpecNativeMcp(repo, args.mcp_python, args.mcp_script) as mcp:
+            export = mcp_export(mcp.call)
+            if args.subcommand == "status":
+                current, reason = is_current(repo, export)
+                print(f"Índice del proyecto {index_path(repo).relative_to(repo)}: {reason}")
+                return 0 if current else 1
+            report = build(repo, export)
+        print(f"Índice del proyecto reconstruido en {report.path.relative_to(repo)}")
+        print("  " + ", ".join(f"{name}: {count}" for name, count in report.counts.items()))
+        if report.dangling_dependencies:
+            print(f"  Aviso: {report.dangling_dependencies} dependencia(s) apuntan a tareas que no existen.")
+        for warning in report.warnings:
+            print(f"  Aviso: {warning}")
         return 0
     if args.subcommand is not None:
         parser.error("el subcomando sólo es válido para `asn secrets init`")
@@ -202,7 +226,7 @@ def main(preflight_default: bool = False) -> int:
             if config.history:
                 from .history import HistoryStore
 
-                HistoryStore(config.repo / ".specnative" / "agent" / "memory.sqlite3").mark_embedding_profile_tested(
+                HistoryStore(database_path(config.repo, "memory")).mark_embedding_profile_tested(
                     config.embedding_model or "", embedding_base
                 )
         except (EmbeddingTestError, OSError, RuntimeError) as error:

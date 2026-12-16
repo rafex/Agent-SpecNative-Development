@@ -90,7 +90,7 @@ turno. El campo `reasoning` nunca se usa como respuesta.
 Por defecto, SQLite guarda turnos visibles y metadatos resumidos de llamadas
 por repositorio en `.specnative/agent/memory.sqlite3`; los requests/responses
 completos del eval quedan en temporales privados. Administra los registros con
-`asn history list`, `asn history export` y `asn history clear`. Configura
+`asn history list`, `asn history export` y `asn history clear`. `asn index build` y `asn index status` mantienen un índice derivado de `spec-native/`. Configura
 `[agent].embedding_model` o `SPECNATIVE_AGENT_EMBEDDING_MODEL` para los
 embeddings; endpoint y clave pueden ser independientes mediante
 `embedding_api_base`/`embedding_api_key_env`. Ejecuta `asn --test-embeddings`

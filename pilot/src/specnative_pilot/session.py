@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from .agent import SpecNativeAgent
 from .config import Config
+from .database import database_path
 from .failure_log import record_failure
 from .history import EmbeddingClient, HistoryStore
 from .intent import parse_template_command
@@ -116,7 +117,7 @@ class AgentSession:
         else:
             context = str(mcp.call("context_snapshot", initiative=initiative if spec_path.exists() else ""))
         agent = SpecNativeAgent(model, mcp, initiative, config.question_mode, config.max_steps)
-        history_path = config.repo / ".specnative" / "agent" / "memory.sqlite3" if config.history else None
+        history_path = database_path(config.repo, "memory") if config.history else None
         history = HistoryStore(history_path)
         if config.history:
             if config.embedding_model:

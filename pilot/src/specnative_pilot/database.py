@@ -103,3 +103,8 @@ def migrate(connection: sqlite3.Connection, directory: Path) -> int:
                 connection.rollback()
             raise MigrationError(f"Falló {path.name}: {error}") from error
     return latest
+
+
+def database_path(repo: Path, name: str) -> Path:
+    """Where the database called *name* lives inside *repo*: ``.specnative/agent/<name>.sqlite3``."""
+    return repo / ".specnative" / "agent" / f"{name}.sqlite3"

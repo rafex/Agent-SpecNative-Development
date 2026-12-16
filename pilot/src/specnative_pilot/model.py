@@ -20,6 +20,7 @@ from smolagents.models import (
 )
 
 from .config import Config, effective_reasoning_effort
+from .database import database_path
 from .model_eval import ModelEvalLog, TracingOpenAIClient
 from .secrets import SecretResolutionError, resolve_credentials
 
@@ -647,7 +648,7 @@ def build_model(config: Config) -> OpenAIServerModel:
     from .history import HistoryStore
 
     call_history = HistoryStore(
-        config.repo / ".specnative" / "agent" / "memory.sqlite3" if config.history else None
+        database_path(config.repo, "memory") if config.history else None
     )
     return OpenAIServerModel(
         model_id=credentials.model,

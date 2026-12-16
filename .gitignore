@@ -15,6 +15,7 @@ __pycache__/
 # Local ASN conversation memory and call metadata are private repository state
 .specnative/agent/sessions/
 .specnative/agent/memory.sqlite3*
+.specnative/agent/index.sqlite3*
 
 # MkDocs output is generated locally and in CI
 /site/

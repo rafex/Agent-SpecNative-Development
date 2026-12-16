@@ -192,6 +192,20 @@ con `asn --test-embeddings`. La búsqueda vectorial es opcional y la persistenci
 SQL no depende de ella. Si el perfil no ofrece embeddings, ASN muestra el aviso
 de degradación una vez por proceso; el historial continúa guardándose en SQLite.
 
+## Índice del proyecto
+
+Además de la memoria, ASN puede crear `.specnative/agent/index.sqlite3`, una
+copia **derivada** de `spec-native/` (specs, tareas, dependencias, archivos
+esperados, decisiones y vínculos) pensada para responder preguntas
+estructurales sin abrir documentos. Se construye con `asn index build`, se
+reemplaza de forma atómica y se puede borrar sin perder información porque los
+Markdown siguen siendo la fuente de verdad. Incluye las vistas `ready_tasks`,
+`dangling_dependencies` y `dangling_links`.
+
+Ambas bases guardan su esquema en archivos `.sql` numerados bajo
+`resources/sql/<base>/` y su versión en `PRAGMA user_version`; el agente en
+Python los aplica con `database.migrate()`.
+
 ## Comandos de historial
 
 ```bash
