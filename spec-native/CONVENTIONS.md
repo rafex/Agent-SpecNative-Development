@@ -17,3 +17,7 @@ El CLI o MCP pueden generar esta sección desde `conventions/`.
 
 | ID | Estado | Regla | Tags |
 | --- | --- | --- | --- |
+
+| ID | Estado | Regla | Tags |
+| --- | --- | --- | --- |
+| [CONV-0001](./conventions/CONV-0001-no-duplicar-c-digo-reutilizar-o-crear-el-mecanis.md) | active | No duplicar código: reutilizar, o crear el mecanismo para compartirlo | duplicacion, reutilizacion, mcp, release |
