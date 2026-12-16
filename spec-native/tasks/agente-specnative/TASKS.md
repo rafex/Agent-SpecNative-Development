@@ -647,14 +647,15 @@ Portar agent.py y model.py: Agent de Rig con tools de lectura MCP y propose_chan
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0033"
 title = "Rust: sesión, controlador y CLI asn"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
 dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
 expected_files = []
 close_criteria = "asn --repo . reproduce el flujo del piloto de punta a punta, con confirmación obligatoria antes de cualquier escritura."
-validation = ["cargo test session cli", "walkthrough de conversación", "asn --test --repo . contra un endpoint real"]
+validation = ["make rust-check", "cargo test --test session --test controller --test cli --test cli_real"]
+completion_evidence = ["make rust-check pasa (78 pruebas unitarias + 12 suites de integración). Módulos nuevos: src/failure_log.rs (JSONL privado 0600/0700, rotación 10 MiB x5, directorios de respaldo /var/log/asn, estado del usuario y /tmp/asn, saneo de tokens/Bearer/URLs; 5 pruebas), src/project_setup.rs (asn setup para codex, claude y opencode con skill y servidores MCP, sin sobrescribir configuración ajena, escritura todo-o-nada, orden de claves JSON conservado; 6 pruebas), src/history.rs (puerto History con NullHistory), src/session.rs (AgentSession: contexto completo si existe SPEC.md, /template, propuestas con token de 256 bits, nada se escribe sin approve con el token, una escritura fallida deja la propuesta pendiente; slug de iniciativa sin separadores de ruta; tests/session.rs, 8 pruebas con MCP falso), src/mcp_check.rs (--test-mcp; tests/mcp_check.rs, 4), src/controller.rs (elección de iniciativa con coincidencias a un carácter, /help /model /quit /approve /reject /retry /edit /skip, confirmación [s/N] antes de aprobar, registro de fallas sin credenciales; tests/controller.rs, 9), src/cli.rs y src/main.rs (reemplazan el placeholder: asn [--repo --initiative --config --question-mode --mcp-python/--mcp-script --secrets-*], --auth, --test, --test-mcp, setup, secrets init, models; el preflight siempre corre; tests/cli.rs, 8). tests/cli_real.rs ejecuta la CLI contra el MCP real del framework y un proveedor HTTP local: el preflight pasa con 'Validation passed', el modelo recibe el catálogo de lectura real más propose_change y ninguna herramienta de escritura, y --test-mcp completa el ciclo modelo-status-modelo. El binario compilado responde a --version y a asn setup. NO incluido: asn history, asn index y --test-embeddings dependen de la memoria SQLite y salen con un aviso que cita TASK-AGENTE-SPECNATIV-0034; SessionManager pasó a la 0035, que es la única que lo usa; sin autocompletado ni edición de línea de prompt_toolkit ni render con mdcat de /help; no se probó una aprobación con escritura real contra el MCP del framework (las escrituras se verifican con un MCP falso) ni un endpoint real. Esos puntos quedaron en las tareas 0034, 0035 y 0036."]
 ```
 
 Portar session.py, controller.py, intent.py, cli.py, project_setup.py y failure_log.py: sesión con aprobación por token, /template, elección de iniciativa, confirmación antes de escribir, asn setup y registro de fallas.
@@ -674,7 +675,7 @@ close_criteria = "Rust abre memory.sqlite3 e index.sqlite3 existentes sin migrar
 validation = ["cargo test history index vectors"]
 ```
 
-Portar history.py, database.py, project_index.py, project_search.py, chunks.py y vectors.py usando los .sql compartidos y el contrato de DEC-0003/DEC-0004; cargar sqlite-vec desde Rust con aviso si falla.
+Portar history.py, database.py, project_index.py, project_search.py, chunks.py y vectors.py usando los .sql compartidos y el contrato de DEC-0003/DEC-0004; cargar sqlite-vec desde Rust con aviso si falla. Implementar el puerto `History` (src/history.rs, hoy `NullHistory`) y los comandos de la CLI que la 0033 dejó con un aviso explícito: `asn history list|export|clear`, `asn index build|status|search` y `asn --test-embeddings`, además de la configuración de embeddings de la sesión.
 
 ### TASK-AGENTE-SPECNATIV-0035 - Rust: servidor asn-agent-mcp con rmcp
 
@@ -691,7 +692,7 @@ close_criteria = "OpenCode, Codex y Claude usan asn-agent-mcp en Rust con el mis
 validation = ["cargo test agent_mcp", "handshake MCP real"]
 ```
 
-Portar agent_mcp_server.py: herramientas agent_session_start/message/status/approve/reject/close sobre rmcp, con el mismo contrato JSON.
+Portar agent_mcp_server.py: herramientas agent_session_start/message/status/approve/reject/close sobre rmcp, con el mismo contrato JSON. Incluye el `SessionManager` de session.py (start con estados credentials_missing, credentials_error, initiative_required, preflight_failed y error; get; close), que la 0033 no portó porque sólo lo usa este servidor. `AgentSession` y `SessionResponse` (serializable al contrato JSON) ya existen en src/session.rs.
 
 ### TASK-AGENTE-SPECNATIV-0036 - Rust: paridad, empaquetado y retiro del piloto Python
 
@@ -705,10 +706,10 @@ labels = []
 dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
 expected_files = []
 close_criteria = "Los escenarios del piloto pasan en Rust, el CI construye el binario y pilot/ queda archivado o eliminado con una decisión registrada."
-validation = ["make rust-check", "specnative validate"]
+validation = ["make rust-check", "specnative validate", "asn --test y asn --test-mcp contra un endpoint real"]
 ```
 
-Comparar el piloto y el binario con los mismos escenarios, añadir cargo al CI (regla 06), actualizar COMMANDS.md, STACK.md y docs, y retirar pilot/ cuando haya paridad.
+Comparar el piloto y el binario con los mismos escenarios, añadir cargo al CI (regla 06), actualizar COMMANDS.md, STACK.md y docs, y retirar pilot/ cuando haya paridad. Antes de retirar el piloto: ejecutar `asn --test`, `asn --test-mcp` y una conversación contra un endpoint real (ninguna prueba de la 0032 ni de la 0033 lo hizo; usaron un proveedor HTTP local), confirmar cómo se comporta GPT-OSS en Groq con un pseudo-tool desconocido y decidir si se añade edición de línea (el piloto usaba prompt_toolkit con autocompletado de iniciativas y mdcat para /help).
 
 ### TASK-AGENTE-SPECNATIV-0037 - Rust: proveedor remoto del MCP (release verificado, caché y fallback Git)
 

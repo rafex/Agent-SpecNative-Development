@@ -6,3 +6,4 @@ pub mod templates;
 
 pub use intent::{TemplateCommand, parse_template_command};
 pub use proposal::{Document, Proposal};
+pub use templates::spec_template_names;

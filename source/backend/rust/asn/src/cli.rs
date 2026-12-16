@@ -1,0 +1,498 @@
+//! Línea de comandos de `asn`: orquesta configuración, credenciales, diagnósticos y la conversación.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+
+use crate::config::{Config, LoadOptions, SecretsBackend, effective_reasoning_effort, load_config};
+use crate::controller::{Controller, ControllerError, Terminal};
+use crate::env::Env;
+use crate::failure_log::{Failure, FailureLog};
+use crate::history::History;
+use crate::mcp::{ProcessConnector, SpecNativeMcp, resolve_project_repo};
+use crate::mcp::discovery::McpRuntime;
+use crate::mcp_check::check_agent_mcp;
+use crate::model::{ModelError, build_from_credentials};
+use crate::process::CommandRunner;
+use crate::project_setup::{Client, setup_project};
+use crate::provider_check::{check_provider, list_provider_models, prepare_request};
+use crate::secret_setup::{InitOptions, Prompter, authenticate, initialize_secrets};
+use crate::secrets::{ResolvedCredentials, credential_setup_message, missing_credential_names, resolve_credentials};
+
+const PENDING_MEMORY: &str =
+    "Este comando depende de la memoria SQLite y el índice del proyecto, que aún no están en la versión Rust \
+(TASK-AGENTE-SPECNATIV-0034). Usa el piloto Python mientras tanto.";
+
+#[derive(Debug, Parser)]
+#[command(name = "asn", version, about = "Piloto interactivo de definición SpecNative")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Option<Command>,
+    /// Repositorio destino (por defecto, cwd o su proyecto SpecNative).
+    #[arg(long, global = true)]
+    pub repo: Option<PathBuf>,
+    /// Configura credenciales ASN cifradas con SOPS/age.
+    #[arg(long, conflicts_with_all = ["test", "test_mcp", "test_embeddings"])]
+    pub auth: bool,
+    /// Valida URL, modelo y token con una petición corta.
+    #[arg(long, conflicts_with_all = ["test_mcp", "test_embeddings"])]
+    pub test: bool,
+    /// Prueba el ciclo del agente con el catálogo MCP seguro real.
+    #[arg(long, conflicts_with = "test_embeddings")]
+    pub test_mcp: bool,
+    /// Valida endpoint, modelo y credencial de embeddings.
+    #[arg(long)]
+    pub test_embeddings: bool,
+    #[arg(long)]
+    pub initiative: Option<String>,
+    #[arg(long)]
+    pub config: Option<PathBuf>,
+    #[arg(long, value_enum)]
+    pub question_mode: Option<QuestionMode>,
+    /// Python que ejecuta el MCP externo.
+    #[arg(long, requires = "mcp_script")]
+    pub mcp_python: Option<PathBuf>,
+    /// Script del MCP externo.
+    #[arg(long, requires = "mcp_python")]
+    pub mcp_script: Option<PathBuf>,
+    #[arg(long, value_enum)]
+    pub secrets_backend: Option<BackendArg>,
+    /// Archivo SOPS de credenciales.
+    #[arg(long)]
+    pub secrets_file: Option<PathBuf>,
+    /// Archivo de referencias gopass.
+    #[arg(long)]
+    pub gopass_file: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum QuestionMode {
+    Single,
+    Batch,
+}
+
+impl QuestionMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            QuestionMode::Single => "single",
+            QuestionMode::Batch => "batch",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum BackendArg {
+    Auto,
+    None,
+    Sops,
+    Gopass,
+}
+
+impl From<BackendArg> for SecretsBackend {
+    fn from(value: BackendArg) -> Self {
+        match value {
+            BackendArg::Auto => SecretsBackend::Auto,
+            BackendArg::None => SecretsBackend::None,
+            BackendArg::Sops => SecretsBackend::Sops,
+            BackendArg::Gopass => SecretsBackend::Gopass,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ClientArg {
+    All,
+    Codex,
+    Claude,
+    Opencode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum InitBackend {
+    Sops,
+    Gopass,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Instala la skill y registra los servidores MCP en los clientes de IA del proyecto.
+    Setup {
+        #[arg(long, value_enum, default_value = "all")]
+        clients: ClientArg,
+    },
+    /// Administra el backend de secretos del proyecto.
+    Secrets {
+        #[command(subcommand)]
+        action: SecretsAction,
+    },
+    /// Lista los modelos que ofrece el proveedor.
+    Models,
+    /// Historial local de llamadas y turnos.
+    History {
+        #[command(subcommand)]
+        action: HistoryAction,
+    },
+    /// Índice de búsqueda del proyecto.
+    Index {
+        #[command(subcommand)]
+        action: IndexAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SecretsAction {
+    /// Crea las referencias o el archivo de secretos del proyecto.
+    Init(InitArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    #[arg(long, value_enum)]
+    pub backend: InitBackend,
+    /// Prefijo de referencias para gopass.
+    #[arg(long)]
+    pub prefix: Option<String>,
+    /// Archivo SOPS de credenciales.
+    #[arg(long = "secrets-file", id = "init_secrets_file")]
+    pub secrets_file: Option<PathBuf>,
+    /// Archivo de referencias gopass.
+    #[arg(long = "gopass-file", id = "init_gopass_file")]
+    pub gopass_file: Option<PathBuf>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum HistoryAction {
+    List,
+    Export {
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    Clear {
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum IndexAction {
+    Build,
+    Status,
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 5)]
+        limit: usize,
+    },
+}
+
+/// Lo que la CLI necesita del mundo exterior; en pruebas se reemplaza.
+pub struct Context {
+    pub env: Env,
+    pub runner: Arc<dyn CommandRunner>,
+    pub cwd: PathBuf,
+    pub failures: Arc<FailureLog>,
+    pub history: Arc<dyn History>,
+}
+
+fn resolved(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Ejecuta la línea de comandos y devuelve el código de salida.
+pub async fn run<T: Terminal>(
+    cli: Cli,
+    ctx: &Context,
+    term: &mut T,
+    prompter: &mut dyn Prompter,
+) -> i32 {
+    if cli.auth {
+        return run_auth(&cli, ctx, term, prompter);
+    }
+    match &cli.command {
+        Some(Command::Secrets { action: SecretsAction::Init(args) }) => {
+            return run_secrets_init(&cli, args, ctx, term, prompter);
+        }
+        Some(Command::History { .. } | Command::Index { .. }) => {
+            term.say(PENDING_MEMORY);
+            return 2;
+        }
+        Some(Command::Setup { clients }) => return run_setup(&cli, *clients, ctx, term),
+        Some(Command::Models) | None => {}
+    }
+    let repo = cli.repo.as_deref().map_or_else(|| resolve_project_repo(&ctx.cwd), resolved);
+    let options = LoadOptions {
+        config_path: cli.config.clone(),
+        question_mode: cli.question_mode.map(|m| m.as_str().to_owned()),
+        mcp_python: cli.mcp_python.clone(),
+        mcp_script: cli.mcp_script.clone(),
+        secrets_backend: cli.secrets_backend.map(Into::into),
+        secrets_file: cli.secrets_file.clone(),
+        gopass_file: cli.gopass_file.clone(),
+    };
+    let config = match load_config(&repo, &options, &ctx.env) {
+        Ok(config) => config,
+        Err(error) => {
+            term.say(&format!("Error de configuración ASN: {error}"));
+            return 2;
+        }
+    };
+    if cli.test_embeddings {
+        term.say(PENDING_MEMORY);
+        return 2;
+    }
+    let credentials = match resolve_credentials(&config, &ctx.env, ctx.runner.as_ref()) {
+        Ok(credentials) => {
+            let missing = missing_credential_names(&config, &credentials);
+            if !missing.is_empty() {
+                let message = credential_setup_message(&missing, &config.api_key_env);
+                record(ctx, Failure::new("credentials", &std::io::Error::other(message.clone())).model(&config.model), &config, None);
+                term.say(&message);
+                return 2;
+            }
+            credentials
+        }
+        Err(error) => {
+            record(ctx, Failure::new("credentials", &error).model(&config.model), &config, None);
+            term.say(&format!("No se pudieron resolver las credenciales ASN: {error}"));
+            term.say("Revisa el backend configurado o ejecuta `asn --auth` para configurarlo.");
+            return 2;
+        }
+    };
+    if cli.test {
+        return run_test(ctx, term, &config, &credentials).await;
+    }
+    if cli.test_mcp {
+        return run_test_mcp(ctx, term, &config, &credentials).await;
+    }
+    if matches!(cli.command, Some(Command::Models)) {
+        return run_models(ctx, term, &config, &credentials).await;
+    }
+    run_conversation(&cli, ctx, term, config, credentials).await
+}
+
+fn record(ctx: &Context, failure: Failure<'_>, config: &Config, credentials: Option<&ResolvedCredentials>) {
+    let endpoint = credentials.and_then(|c| c.api_base.as_deref()).or(config.api_base.as_deref());
+    let effort = credentials.and_then(|c| effective_reasoning_effort(config, Some(&c.model)));
+    ctx.failures.record(
+        &failure
+            .endpoint(endpoint)
+            .api_key(credentials.and_then(|c| c.api_key.as_deref()))
+            .reasoning_effort(effort.as_deref()),
+    );
+}
+
+fn run_auth<T: Terminal>(cli: &Cli, ctx: &Context, term: &mut T, prompter: &mut dyn Prompter) -> i32 {
+    if cli.command.is_some() {
+        term.say("`--auth` no se combina con otro comando");
+        return 2;
+    }
+    let project = cli.repo.as_deref();
+    match authenticate(project, &ctx.env, prompter, ctx.runner.as_ref()) {
+        Err(error) => {
+            term.say(&format!("Error configurando autenticación ASN: {error}"));
+            2
+        }
+        Ok((_, true)) => {
+            term.say("Autenticación cancelada; no se modificó ningún archivo.");
+            0
+        }
+        Ok((changed, false)) => {
+            let scope = project.map_or_else(|| "tu usuario".to_owned(), |p| format!("el proyecto {}", resolved(p).display()));
+            term.say(&format!("API key cifrada y configuración ASN actualizada para {scope}."));
+            for path in changed {
+                term.say(&format!("- {}", path.display()));
+            }
+            0
+        }
+    }
+}
+
+fn run_secrets_init<T: Terminal>(
+    cli: &Cli,
+    args: &InitArgs,
+    ctx: &Context,
+    term: &mut T,
+    prompter: &mut dyn Prompter,
+) -> i32 {
+    let repo = cli.repo.as_deref().map_or_else(|| ctx.cwd.clone(), resolved);
+    let backend = match args.backend {
+        InitBackend::Sops => "sops",
+        InitBackend::Gopass => "gopass",
+    };
+    let options = InitOptions {
+        secrets_file: args.secrets_file.clone().or_else(|| cli.secrets_file.clone()),
+        gopass_file: args.gopass_file.clone().or_else(|| cli.gopass_file.clone()),
+        prefix: args.prefix.clone(),
+    };
+    match initialize_secrets(&repo, backend, &options, prompter, ctx.runner.as_ref()) {
+        Err(error) => {
+            term.say(&format!("Error configurando secretos ASN: {error}"));
+            2
+        }
+        Ok((changed, instructions)) => {
+            term.say(&format!("Backend de secretos `{backend}` configurado en {}.", repo.display()));
+            for path in changed {
+                term.say(&format!("- {}", path.strip_prefix(&repo).unwrap_or(&path).display()));
+            }
+            if !instructions.is_empty() {
+                term.say("\nRegistra las referencias gopass con:");
+                for instruction in instructions {
+                    term.say(&format!("  {instruction}"));
+                }
+            }
+            0
+        }
+    }
+}
+
+fn run_setup<T: Terminal>(cli: &Cli, clients: ClientArg, ctx: &Context, term: &mut T) -> i32 {
+    let repo = cli.repo.as_deref().map_or_else(|| ctx.cwd.clone(), resolved);
+    let selected: std::collections::BTreeSet<Client> = match clients {
+        ClientArg::All => Client::ALL.into_iter().collect(),
+        ClientArg::Codex => [Client::Codex].into(),
+        ClientArg::Claude => [Client::Claude].into(),
+        ClientArg::Opencode => [Client::OpenCode].into(),
+    };
+    match setup_project(&repo, &selected) {
+        Err(error) => {
+            term.say(&format!("Error configurando ASN: {error}"));
+            2
+        }
+        Ok(changed) => {
+            let names: Vec<&str> = selected.iter().map(|c| c.name()).collect();
+            term.say(&format!("ASN configurado en {} para: {}.", repo.display(), names.join(", ")));
+            if changed.is_empty() {
+                term.say("La configuración ya estaba actualizada.");
+            } else {
+                term.say("Archivos creados o actualizados:");
+                let root = resolved(&repo);
+                for path in changed {
+                    term.say(&format!("- {}", path.strip_prefix(&root).unwrap_or(&path).display()));
+                }
+            }
+            0
+        }
+    }
+}
+
+async fn run_test<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
+    let effort = effective_reasoning_effort(config, Some(&credentials.model));
+    // El resumen se muestra antes de enviar, para que se vea qué se manda mientras se espera.
+    if let Ok(request) = prepare_request(credentials, effort.as_deref()) {
+        term.say(&request.summary);
+    }
+    match check_provider(credentials, effort.as_deref(), None).await {
+        Ok(result) => {
+            term.say(&format!(
+                "Proveedor validado: modelo `{}`, HTTP {}, respuesta: {}",
+                result.model, result.status_code, result.response
+            ));
+            0
+        }
+        Err(error) => {
+            record(ctx, Failure::new("provider_test", &error).model(&credentials.model), config, Some(credentials));
+            term.say(&format!("Falló la validación del proveedor: {error}"));
+            2
+        }
+    }
+}
+
+async fn run_models<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
+    match list_provider_models(credentials).await {
+        Err(error) => {
+            record(ctx, Failure::new("provider_models", &error).model(&credentials.model), config, Some(credentials));
+            term.say(&format!("No se pudo consultar el catálogo del proveedor: {error}"));
+            2
+        }
+        Ok(list) => {
+            term.say(&format!("GET {} — HTTP {}", list.endpoint, list.status_code));
+            let available = if list.configured_model_available() { "disponible" } else { "no aparece en el catálogo" };
+            term.say(&format!("Modelo configurado: {} ({available})", list.model));
+            term.say(&format!("Modelos disponibles ({}):", list.model_ids.len()));
+            for id in &list.model_ids {
+                term.say(&format!("- {id}"));
+            }
+            if list.configured_model_available() { 0 } else { 2 }
+        }
+    }
+}
+
+fn connector(config: &Config) -> ProcessConnector {
+    ProcessConnector::new(config.repo.clone(), config.mcp.clone().map(|m: McpRuntime| m))
+}
+
+async fn run_test_mcp<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
+    let model = match build_from_credentials(config, credentials) {
+        Ok(model) => model,
+        Err(error) => {
+            term.say(&format!("Falló la prueba agente-MCP: {error}"));
+            return 2;
+        }
+    };
+    let mcp = match SpecNativeMcp::connect(connector(config)).await {
+        Ok(mcp) => mcp,
+        Err(error) => {
+            record(ctx, Failure::new("agent_mcp_test", &error).model(&credentials.model), config, Some(credentials));
+            term.say(&format!("Falló la prueba agente-MCP en etapa inicio de MCP: {error}"));
+            return 2;
+        }
+    };
+    let result = check_agent_mcp(&mcp, model).await;
+    mcp.close().await;
+    match result {
+        Ok(result) => {
+            term.say("Prueba agente-MCP validada: el agente llamó a status y continuó tras recibir la respuesta.");
+            term.say(&format!("Modelo: {}", result.model));
+            term.say(&format!("Peticiones al modelo: {}; duración: {:.0} ms", result.request_count, result.elapsed_ms));
+            0
+        }
+        Err(error) => {
+            record(
+                ctx,
+                Failure::new("agent_mcp_test", &error).model(&credentials.model).attempts(error.attempts),
+                config,
+                Some(credentials),
+            );
+            term.say(&format!("Falló la prueba agente-MCP en etapa {}: {error}", error.stage));
+            term.say(&format!("Peticiones al modelo: {}", error.request_count));
+            2
+        }
+    }
+}
+
+async fn run_conversation<T: Terminal>(
+    cli: &Cli,
+    ctx: &Context,
+    term: &mut T,
+    config: Config,
+    credentials: ResolvedCredentials,
+) -> i32 {
+    let mcp = match SpecNativeMcp::connect(connector(&config)).await {
+        Ok(mcp) => Arc::new(mcp),
+        Err(error) => {
+            record(ctx, Failure::new("asn_cli", &error).model(&credentials.model), &config, Some(&credentials));
+            term.say(&format!("Error del piloto: {error}"));
+            return 2;
+        }
+    };
+    let build = || -> Result<_, ModelError> { build_from_credentials(&config, &credentials) };
+    let result = {
+        let mut controller = Controller::new(config.clone(), &mut *term, ctx.failures.clone(), ctx.history.clone())
+            .with_api_key(credentials.api_key.clone());
+        // El preflight siempre corre: ASN valida el repositorio antes de iniciar el modelo.
+        controller.run(mcp.clone(), build, cli.initiative.as_deref(), true).await
+    };
+    mcp.close().await;
+    match result {
+        Ok(code) => code,
+        Err(error @ (ControllerError::Mcp(_) | ControllerError::Session(_) | ControllerError::Model(_))) => {
+            record(ctx, Failure::new("asn_cli", &error).model(&credentials.model), &config, Some(&credentials));
+            term.say(&format!("Error del piloto: {error}"));
+            2
+        }
+        Err(error) => {
+            term.say(&format!("Error del piloto: {error}"));
+            2
+        }
+    }
+}

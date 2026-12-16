@@ -1,7 +1,9 @@
 //! El diagnóstico del proveedor y el cliente de Rig contra un servidor HTTP falso local.
 //! Comprueba lo que viaja por el cable: ruta, cabeceras, cuerpo y que el token no se filtre.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
+
+mod support;
 
 use asn::agent::SpecNativeAgent;
 use asn::config::{LoadOptions, load_config};
@@ -10,64 +12,9 @@ use asn::model::build_from_credentials;
 use asn::provider_check::{check_provider, list_provider_models};
 use asn::secrets::ResolvedCredentials;
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use support::serve;
 
 const TOKEN: &str = "tok-SECRET-1234567890";
-
-#[derive(Debug, Clone)]
-struct Captured {
-    request_line: String,
-    headers: String,
-    body: String,
-}
-
-/// Servidor que atiende una respuesta fija por petición y registra lo recibido.
-async fn serve(responses: Vec<(u16, String)>) -> (String, Arc<Mutex<Vec<Captured>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}/v1", listener.local_addr().unwrap());
-    let log = Arc::new(Mutex::new(Vec::new()));
-    let seen = log.clone();
-    tokio::spawn(async move {
-        for (status, body) in responses {
-            let Ok((mut socket, _)) = listener.accept().await else { return };
-            let mut buffer = Vec::new();
-            let mut chunk = [0u8; 4096];
-            let (head, body_start) = loop {
-                let n = socket.read(&mut chunk).await.unwrap_or(0);
-                if n == 0 {
-                    break (String::new(), 0);
-                }
-                buffer.extend_from_slice(&chunk[..n]);
-                if let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
-                    break (String::from_utf8_lossy(&buffer[..end]).into_owned(), end + 4);
-                }
-            };
-            let length = head
-                .lines()
-                .find_map(|line| line.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
-                .unwrap_or(0usize);
-            while buffer.len() < body_start + length {
-                let n = socket.read(&mut chunk).await.unwrap_or(0);
-                if n == 0 {
-                    break;
-                }
-                buffer.extend_from_slice(&chunk[..n]);
-            }
-            let request_line = head.lines().next().unwrap_or_default().to_owned();
-            let headers = head.lines().skip(1).collect::<Vec<_>>().join("\n").to_lowercase();
-            let body_text = String::from_utf8_lossy(&buffer[body_start.min(buffer.len())..]).into_owned();
-            seen.lock().unwrap().push(Captured { request_line, headers, body: body_text });
-            let reply = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            let _ = socket.write_all(reply.as_bytes()).await;
-            let _ = socket.shutdown().await;
-        }
-    });
-    (base, log)
-}
 
 fn credentials(base: &str) -> ResolvedCredentials {
     ResolvedCredentials { model: "gpt-x".into(), api_base: Some(base.into()), api_key: Some(TOKEN.into()) }

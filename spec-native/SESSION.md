@@ -3,21 +3,21 @@
 state = "in_progress"
 agent = "claude"
 initiative = "agente-specnative"
-task = "TASK-AGENTE-SPECNATIV-0033"
-intent = "Migrar ASN a Rust con Rig y rmcp (DEC-0007). Hechas 0002, 0031, 0030 y 0032: crate, cliente MCP, config/secretos, agente Rig con perfil Groq/GPT-OSS, reintentos y diagnóstico del proveedor. Siguiente: sesión, controlador y CLI."
-last_updated = "2026-12-16T02:31:43Z"
+task = "TASK-AGENTE-SPECNATIV-0034"
+intent = "Migrar ASN a Rust con Rig y rmcp (DEC-0007). Hechas 0002, 0030, 0031, 0032 y 0033: el binario asn ya conversa, aprueba con token, hace setup, --auth, --test, --test-mcp y models. Siguiente: memoria SQLite e índice."
+last_updated = "2026-12-16T02:51:20Z"
 +++
 
 # Active Session
 
 ## Current state
 
-Migrar ASN a Rust con Rig y rmcp (DEC-0007). Hechas 0002, 0031, 0030 y 0032: crate, cliente MCP, config/secretos, agente Rig con perfil Groq/GPT-OSS, reintentos y diagnóstico del proveedor. Siguiente: sesión, controlador y CLI.
+Migrar ASN a Rust con Rig y rmcp (DEC-0007). Hechas 0002, 0030, 0031, 0032 y 0033: el binario asn ya conversa, aprueba con token, hace setup, --auth, --test, --test-mcp y models. Siguiente: memoria SQLite e índice.
 
 ## Next steps
 
-1. TASK-0033: session, controller, intent, cli (asn --auth, secrets init, --test, models, --test-mcp, /template, setup), confirmación antes de escribir y registro de fallas; incluye probar asn --test contra un endpoint real. 2. TASK-0034 memoria SQLite. 3. TASK-0035 servidor MCP del agente.
+1. TASK-0034: implementar History (src/history.rs) sobre SQLite con los .sql compartidos y los comandos asn history/index y --test-embeddings. 2. TASK-0035 asn-agent-mcp con SessionManager. 3. TASK-0036 paridad, CI y retiro de pilot/, incluida la prueba contra un endpoint real.
 
 ## Context for next agent
 
-Rig no usa final_answer ni sobre JSON de Groq: la respuesta de texto es la final; la memoria de conversación de Rig (MemoryStore) descarta turnos fallidos. EmptyOutputRetry es un AgentHook por turno. provider_check usa rig_reqwest::reqwest (sin curl). Sin verificar contra un endpoint real todavía. make rust-lint y rust-format siguen sin poder ejecutarse (clippy/rustfmt no instalados).
+AgentSession es genérica sobre Connector y recibe el modelo y la historia ya construidos; Controller usa un trait Terminal (ScriptedTerminal en tests/support). tests/support tiene el MCP falso y el servidor HTTP falso. history/index/--test-embeddings salen con aviso hacia la 0034. Ninguna prueba usó un endpoint real. clippy y rustfmt siguen sin instalar.

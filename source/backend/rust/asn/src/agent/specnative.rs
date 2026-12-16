@@ -3,6 +3,7 @@
 use rig_agent::AgentBuilder;
 use rig_agent::completion::PromptError;
 use rig_core::DynModel;
+use rig_core::message::{Message, UserContent};
 use rig_core::operation::Completion;
 use rig_core::tool::DynamicTool;
 use rig_memory::MemoryStore;
@@ -27,6 +28,32 @@ pub struct TurnResult {
     pub proposals: Vec<Proposal>,
     /// Llamadas al modelo hechas en el turno, reintentos incluidos.
     pub model_calls: usize,
+    /// Herramientas que el modelo llamó en el turno, en orden, y si su resultado fue un error.
+    pub tool_calls: Vec<ToolActivity>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolActivity {
+    pub name: String,
+    pub failed: bool,
+}
+
+/// Las herramientas ejecutadas según el transcript del turno.
+fn tool_activity(messages: &[Message]) -> Vec<ToolActivity> {
+    messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::User { content } => Some(content),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|part| match part {
+            UserContent::ToolResult(result) => {
+                Some(ToolActivity { name: result.name.to_string(), failed: result.is_error })
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 pub struct SpecNativeAgent {
@@ -48,9 +75,23 @@ impl SpecNativeAgent {
         question_mode: &str,
         max_steps: usize,
     ) -> Self {
+        let preamble = system_prompt(profile.is_gpt_oss());
+        Self::with_preamble(model, profile, read_tools, initiative, question_mode, max_steps, &preamble)
+    }
+
+    /// Como [`Self::new`], con otras instrucciones del sistema (el diagnóstico `--test-mcp`).
+    pub fn with_preamble(
+        model: impl Into<DynModel<Completion>>,
+        profile: ModelProfile,
+        read_tools: Vec<DynamicTool>,
+        initiative: &str,
+        question_mode: &str,
+        max_steps: usize,
+        preamble: &str,
+    ) -> Self {
         let collector = ProposalCollector::default();
         let mut builder = AgentBuilder::new(model)
-            .preamble(&system_prompt(profile.is_gpt_oss()))
+            .preamble(preamble)
             .dynamic_tools(read_tools)
             .tool(ProposeChangeTool::new(initiative, collector.clone()))
             // La conversación vive en memoria; una ejecución fallida no guarda nada, lo que
@@ -84,8 +125,13 @@ impl SpecNativeAgent {
         context: &str,
         memories: &[Memory],
     ) -> Result<TurnResult, AgentError> {
-        self.collector.clear();
         let task = build_task(&self.initiative, &self.question_mode, context, memories, message);
+        self.run_task(task).await
+    }
+
+    /// Un turno con el mensaje de usuario ya armado.
+    pub async fn run_task(&self, task: String) -> Result<TurnResult, AgentError> {
+        self.collector.clear();
         let (retry, outcome) = EmptyOutputRetry::new(self.profile.initial_max_tokens());
         let result = self
             .agent
@@ -98,6 +144,7 @@ impl SpecNativeAgent {
                 answer: response.to_string(),
                 proposals: self.collector.take(),
                 model_calls: outcome.attempts(),
+                tool_calls: tool_activity(response.messages()),
             }),
             Err(error) => {
                 self.collector.clear();

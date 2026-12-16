@@ -56,12 +56,14 @@ pub struct ProviderRequest {
     pub summary: String,
 }
 
+/// Una URL HTTP o HTTPS con anfitrión, o `None`.
+pub fn parse_url(value: &str) -> Option<Url> {
+    Url::parse(value.trim()).ok().filter(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
+}
+
 fn parse_base(api_base: Option<&str>) -> Result<Url, ProviderCheckError> {
     let base = api_base.map(str::trim).filter(|b| !b.is_empty()).unwrap_or(DEFAULT_BASE);
-    match Url::parse(base) {
-        Ok(url) if matches!(url.scheme(), "http" | "https") && url.host_str().is_some() => Ok(url),
-        _ => fail("La URL base debe ser una dirección HTTP o HTTPS válida."),
-    }
+    parse_url(base).ok_or_else(|| ProviderCheckError("La URL base debe ser una dirección HTTP o HTTPS válida.".into()))
 }
 
 fn with_path(mut url: Url, path: String) -> Url {

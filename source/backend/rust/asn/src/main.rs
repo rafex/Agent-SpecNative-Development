@@ -1,19 +1,26 @@
+use std::sync::Arc;
+
+use asn::cli::{Cli, Context, run};
+use asn::controller::StdTerminal;
+use asn::env::Env;
+use asn::failure_log::FailureLog;
+use asn::history::NullHistory;
+use asn::process::SystemRunner;
+use asn::secret_setup::TerminalPrompter;
 use clap::Parser;
 
-/// ASN: agente SpecNative para definir iniciativas.
-#[derive(Debug, Parser)]
-#[command(name = "asn", version, about)]
-struct Cli {
-    /// Raíz del repositorio SpecNative.
-    #[arg(long, default_value = ".")]
-    repo: std::path::PathBuf,
-}
-
-fn main() {
+#[tokio::main]
+async fn main() {
     let cli = Cli::parse();
-    eprintln!(
-        "asn (Rust) todavía no ejecuta el flujo interactivo; usa el piloto Python. Repo: {}",
-        cli.repo.display()
-    );
-    std::process::exit(2);
+    let env = Env::from_process();
+    let ctx = Context {
+        failures: Arc::new(FailureLog::for_process(&env)),
+        env,
+        runner: Arc::new(SystemRunner),
+        cwd: std::env::current_dir().unwrap_or_else(|_| ".".into()),
+        history: Arc::new(NullHistory),
+    };
+    let mut terminal = StdTerminal;
+    let code = run(cli, &ctx, &mut terminal, &mut TerminalPrompter).await;
+    std::process::exit(code);
 }
