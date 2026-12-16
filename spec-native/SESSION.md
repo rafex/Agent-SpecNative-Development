@@ -1,25 +1,23 @@
 +++
 [session]
 state = "in_progress"
-agent = "unknown"
+agent = "claude"
 initiative = "agente-specnative"
-task = "TASK-AGENTE-SPECNATIV-0029"
-intent = "Emitir el aviso de embeddings no disponibles una sola vez por ejecución de ASN, incluso entre varias sesiones del proceso."
-last_updated = "2026-09-27T17:35:41Z"
+task = "TASK-AGENTE-SPECNATIV-0032"
+intent = "Migración a Rust (DEC-0007). Hechas 0002 y 0031 (cliente MCP con rmcp). Siguiente: agente Rig con proveedor OpenAI-compatible."
+last_updated = "2026-12-16T02:08:14Z"
 +++
 
 # Active Session
 
 ## Current state
 
-Emitir el aviso de embeddings no disponibles una sola vez por ejecución de ASN, incluso entre varias sesiones del proceso.
+Migración a Rust (DEC-0007). Hechas 0002 y 0031 (cliente MCP con rmcp). Siguiente: agente Rig con proveedor OpenAI-compatible.
 
 ## Next steps
 
-1. Ejecutar la prueba de sesión con dos AgentSession en el mismo proceso.
-2. Ejecutar el conjunto de pruebas de historial y sesión.
-3. Marcar TASK-AGENTE-SPECNATIV-0029 como done con evidencia si pasan.
+1. TASK-0032: SpecNative agent con AgentBuilder::new(model).tool(ProposeChangeTool).dynamic_tools(mcp.read_tools()).default_max_turns(max_steps); proveedor con OpenAIConfig::new(key).with_base_url(url).client().chat(modelo); portar prompts y los reintentos de Groq/GPT-OSS de model.py como adaptador. 2. 0030 config/secretos (necesario para construir el proveedor). 3. 0033 sesión y CLI.
 
 ## Context for next agent
 
-Implementación en pilot/src/specnative_pilot/session.py usa Lock y un flag de módulo para arbitrar un solo aviso por proceso. docs/history-and-sqlite.md documenta que la memoria vectorial es opcional y SQLite continúa persistiendo turnos. No se ejecutaron pruebas en esta sesión.
+API en src/mcp/client.rs: SpecNativeMcp::connect(ProcessConnector::new(repo, explicit)), read_tools() -> Vec<DynamicTool>, approved(&[...]) -> ApprovedCalls, impl McpPort. Pruebas con servidor falso en tests/mcp_client.rs y real en tests/mcp_real.rs (se omiten sin el venv del repo). Pendiente 0037: descarga verificada del MCP.

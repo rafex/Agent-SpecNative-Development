@@ -29,6 +29,21 @@ asn history clear --repo .
 El historial SQLite local guarda turnos visibles y metadatos de llamadas; el
 eval completo continúa en temporales.
 
+## ASN en Rust (migración, DEC-0007)
+
+```bash
+make rust-build      # cargo build --locked (RUST_RELEASE=1 para release)
+make rust-test       # cargo test --locked
+make rust-check      # pruebas + compilación bloqueada + git diff --check
+make rust-lint       # cargo clippy -D warnings (requiere el componente clippy)
+make rust-format     # cargo fmt --check (requiere rustfmt)
+make man TARGET=rust-build
+# Las mismas tareas están en Just: just rust-test, just rust-run --repo .
+```
+
+El crate vive en `source/backend/rust/asn/`. El piloto Python sigue siendo la
+referencia hasta alcanzar paridad.
+
 ## Tests
 
 ```bash

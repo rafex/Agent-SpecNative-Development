@@ -8,7 +8,7 @@
 ## Frameworks y protocolos
 
 - **Piloto**: `smolagents` con `ToolCallingAgent`; no se usa `CodeAgent` ni ejecución de código generado.
-- **Migración**: Rig para la capa LLM y `rmcp` para MCP en Rust.
+- **Migración (DEC-0007)**: crate `asn` en `source/backend/rust/asn/`, Rust edition 2024, con `rig-core`/`rig-agent`/`rig-rmcp` fijados a `=0.47.2` (la serie 0.4x cambia de API entre minors) y `rmcp` 3.x. `Cargo.lock` se versiona.
 - **MCP**: cliente por stdio hacia el servidor SpecNative existente.
 - **Modelo**: endpoint compatible con OpenAI, configurable por variables de entorno o archivo local.
 - **Transporte**: CLI interactivo y stdio/JSON como frontera futura.

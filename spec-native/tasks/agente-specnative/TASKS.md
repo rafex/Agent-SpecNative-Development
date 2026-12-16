@@ -30,22 +30,27 @@ completion_evidence = ["pytest -q pilot/tests: 6 passed; compileall de pilot/src
 
 Documentar y probar el contrato mínimo del agente, distinguiendo modo de descubrimiento de la orden explícita de aplicar una plantilla.
 
-### TASK-AGENTE-SPECNATIV-0002 - Implementar núcleo ligero en Rust
+### TASK-AGENTE-SPECNATIV-0002 - Crear el crate Rust de ASN con Rig y rmcp
+
+> **Update 2026-12-16T01:56:48Z:** Alcance: andamiaje del crate, helpers y ciclo Rig verificado con modelo simulado.
+
+> **Update 2026-12-15:** Alcance reemplazado por DEC-0007: el crate vive en `source/backend/rust/asn/` (regla 09 de ether-rules) y usa Rig como capa LLM; se retira "sin framework de agentes pesado".
 
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0002"
-title = "Implementar núcleo ligero en Rust"
-state = "todo"
+title = "Crear el crate Rust de ASN con Rig y rmcp"
+state = "done"
 priority = "p0"
 owner = "rafex"
-labels = []
+labels = ["rust", "rig", "rmcp"]
 dependencies = ["TASK-AGENTE-SPECNATIV-0001"]
-expected_files = ["Cargo.toml", "src/"]
-close_criteria = "El binario compila, inicia por stdio y sus interfaces permiten sustituir el proveedor de modelo."
-validation = ["cargo test", "cargo build"]
+expected_files = ["source/backend/rust/asn/Cargo.toml", "source/backend/rust/asn/src/", "helpers/shell/rust.sh", "helpers/mk/rust.mk"]
+close_criteria = "El binario asn compila con Rig y rmcp, se construye con make rust-build, y sus puertos (modelo, MCP, almacenamiento) permiten sustituir cada adaptador."
+validation = ["make rust-build", "make rust-test", "make rust-lint"]
+completion_evidence = ["make rust-check pasa: 4 pruebas (intent, templates, propose_change y una de integración donde un agente Rig con modelo simulado llama a propose_change y cierra con texto), compilación bloqueada y git diff --check. Crate en source/backend/rust/asn con rig-core/rig-agent/rig-rmcp =0.47.2 y rmcp 3. make man TARGET=rust-build muestra el manual. NO verificado: make rust-lint y make rust-format fallan de forma explícita porque clippy y rustfmt no están instalados en esta toolchain; rmcp sólo está enlazado, su uso real llega en TASK-AGENTE-SPECNATIV-0031."]
 ```
 
-Crear el binario Rust y sus interfaces pequeñas para conversación, configuración y transporte stdio/JSON, sin base de datos ni framework de agentes pesado.
+Crear el crate `asn` en `source/backend/rust/asn/` con Rig para la capa LLM y rmcp para MCP, y conectarlo a Makefile/Justfile mediante `helpers/shell/rust.sh` (regla 01). Define los puertos que el resto de la migración implementa.
 
 ### TASK-AGENTE-SPECNATIV-0003 - Integrar el adaptador MCP de SpecNative
 
@@ -582,3 +587,140 @@ validation = ["Añadir prueba con dos AgentSession independientes en un mismo pr
 ```
 
 La búsqueda semántica queda opcional cuando el proveedor configurado carece de endpoint/modelo de embeddings. Emitir el aviso de degradación una sola vez durante el proceso, aunque se inicien varias sesiones ASN, y conservar el historial SQLite sin mensajes repetitivos.
+
+### TASK-AGENTE-SPECNATIV-0030 - Rust: configuración y secretos (TOML, SOPS/age, gopass)
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0030"
+title = "Rust: configuración y secretos (TOML, SOPS/age, gopass)"
+state = "todo"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "asn lee la misma agent.toml y los mismos archivos de secretos que el piloto y nunca escribe la API key en claro."
+validation = ["cargo test config secrets"]
+```
+
+Portar config.py, secrets.py y secret_setup.py: resolución de modelo/endpoint/API key por entorno, proyecto y global; descifrado SOPS en memoria; asn --auth y asn secrets init.
+
+### TASK-AGENTE-SPECNATIV-0031 - Rust: cliente MCP con rmcp y descubrimiento del MCP global
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0031"
+title = "Rust: cliente MCP con rmcp y descubrimiento del MCP global"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "Una prueba de integración levanta el MCP real contra un repo temporal, lista las 21 tools de lectura y ejecuta status."
+validation = ["cargo test mcp", "cargo test --test mcp_real"]
+completion_evidence = ["make rust-check pasa con 23 pruebas. tests/mcp_real.rs levanta el MCP real del framework (Python del venv del repo + tools/specnative_mcp.py) contra un repo temporal: el handshake de rmcp funciona, el modelo ve las 21 herramientas del catálogo de lectura y ninguna write_*, status responde, y una escritura aprobada (write_spec) pasa por un segundo servidor con --enable-write-tools y crea el archivo. tests/mcp_client.rs cubre con un servidor falso en memoria los 7 casos de tests/test_mcp.py del piloto (servidor de escritura sólo si falta, reutilización, error de capacidad, operaciones no declaradas, el modelo no ve escritura). tests/discovery_parity.rs compara la ruta global con install.py del framework. NO incluido: el tercer escalón del lanzador (release descargado con SHA-256), movido a TASK-AGENTE-SPECNATIV-0037; asn --test-mcp depende del agente y la CLI (0032/0033). Sin MCP local ni global, asn falla con las instrucciones de instalación. Los scripts de proyecto usan el venv .specnative/.venv o python3 del PATH, que debe tener la librería mcp."]
+```
+
+Portar mcp.py, mcp_discovery.py y mcp_launcher.py: cliente stdio con rmcp, catálogo de lectura (READ_ONLY_TOOLS), llamadas de aprobación con escritura habilitada y fallback al MCP global (DEC-0006).
+
+### TASK-AGENTE-SPECNATIV-0032 - Rust: agente Rig con propose_change y adaptador de proveedor
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0032"
+title = "Rust: agente Rig con propose_change y adaptador de proveedor"
+state = "todo"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "El agente completa idea->preguntas->propuesta contra un proveedor simulado y contra un endpoint real; propose_change nunca escribe archivos."
+validation = ["cargo test agent model", "asn --test --repo ."]
+```
+
+Portar agent.py y model.py: Agent de Rig con tools de lectura MCP y propose_change (colector local), prompts, reintentos y normalización de Groq/GPT-OSS como adaptador sobre Rig, límite de max_steps y diagnósticos asn --test.
+
+### TASK-AGENTE-SPECNATIV-0033 - Rust: sesión, controlador y CLI asn
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0033"
+title = "Rust: sesión, controlador y CLI asn"
+state = "todo"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "asn --repo . reproduce el flujo del piloto de punta a punta, con confirmación obligatoria antes de cualquier escritura."
+validation = ["cargo test session cli", "walkthrough de conversación"]
+```
+
+Portar session.py, controller.py, intent.py, cli.py, project_setup.py y failure_log.py: sesión con aprobación por token, /template, elección de iniciativa, confirmación antes de escribir, asn setup y registro de fallas.
+
+### TASK-AGENTE-SPECNATIV-0034 - Rust: memoria SQLite, índice y búsqueda vectorial
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0034"
+title = "Rust: memoria SQLite, índice y búsqueda vectorial"
+state = "todo"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "Rust abre memory.sqlite3 e index.sqlite3 existentes sin migrar datos y asn history list/export/clear dan el mismo resultado que el piloto."
+validation = ["cargo test history index vectors"]
+```
+
+Portar history.py, database.py, project_index.py, project_search.py, chunks.py y vectors.py usando los .sql compartidos y el contrato de DEC-0003/DEC-0004; cargar sqlite-vec desde Rust con aviso si falla.
+
+### TASK-AGENTE-SPECNATIV-0035 - Rust: servidor asn-agent-mcp con rmcp
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0035"
+title = "Rust: servidor asn-agent-mcp con rmcp"
+state = "todo"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "OpenCode, Codex y Claude usan asn-agent-mcp en Rust con el mismo contrato de las seis tools."
+validation = ["cargo test agent_mcp", "handshake MCP real"]
+```
+
+Portar agent_mcp_server.py: herramientas agent_session_start/message/status/approve/reject/close sobre rmcp, con el mismo contrato JSON.
+
+### TASK-AGENTE-SPECNATIV-0036 - Rust: paridad, empaquetado y retiro del piloto Python
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0036"
+title = "Rust: paridad, empaquetado y retiro del piloto Python"
+state = "todo"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "Los escenarios del piloto pasan en Rust, el CI construye el binario y pilot/ queda archivado o eliminado con una decisión registrada."
+validation = ["make rust-check", "specnative validate"]
+```
+
+Comparar el piloto y el binario con los mismos escenarios, añadir cargo al CI (regla 06), actualizar COMMANDS.md, STACK.md y docs, y retirar pilot/ cuando haya paridad.
+
+### TASK-AGENTE-SPECNATIV-0037 - Rust: proveedor remoto del MCP (release verificado, caché y fallback Git)
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0037"
+title = "Rust: proveedor remoto del MCP (release verificado, caché y fallback Git)"
+state = "todo"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0031"]
+expected_files = []
+close_criteria = "Sin MCP local ni global, asn obtiene un MCP verificado por SHA-256, lo cachea y lo reutiliza hasta que expira; ante fallo de red usa la copia cacheada."
+validation = ["cargo test provider", "asn --test-mcp --repo ."]
+```
+
+Portar mcp_provider.py: descargar specnative_mcp.py del último release con verificación SHA-256, caché XDG con TTL (SPECNATIVE_MCP_UPDATE=auto|never|force, SPECNATIVE_MCP_CACHE_TTL), fallback a git clone y a la última copia cacheada. Es el tercer escalón de resolve_command, tras el MCP del proyecto y el global.
