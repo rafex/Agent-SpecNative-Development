@@ -107,8 +107,11 @@ Las metas siguen siendo propuestas hasta confirmar la línea base en la TASK-000
   presupuesto por defecto, Then pesa ≤ 4 000 tokens (hoy ~17 200).
 - Given el template, When se mide `AGENTS.md`, Then pesa ≤ 700 tokens (hoy ~2 100).
 - Given una sesión nueva, When el agente llama a `brief()`, Then recibe ≤ 400 tokens.
-- Given el perfil reducido, When se lista el esquema del MCP, Then expone ≤ 8
-  tools.
+- Given el perfil `basic`, When se lista el esquema del MCP, Then expone sólo las
+  herramientas y prompts que el `AGENTS.md` del template manda usar (12 tools y
+  3 prompts) y su esquema pesa menos de la mitad del completo. La meta original
+  era ≤ 8 tools; se ajustó el 2026-12-15 porque con 8 el `AGENTS.md` nombraría
+  herramientas inexistentes en el perfil.
 - Given un repo existente, When se actualiza el framework, Then
   `specnative validate` sigue pasando.
 - Given una persona sin conocimientos de SpecNative, When ejecuta `asn` con el

@@ -102,20 +102,23 @@ Eliminar el fork de `mcp_server.py` sin añadir código duplicado. Plan: (1) reu
 
 ### TASK-CONTEXTO-EFICIEN-0005 - Superficie de herramientas por perfil
 
+> **Update 2026-12-16T00:40:48Z:** Dependencia cambiada de 0004 a 0007: el perfil se implementa solo en el framework y no toca el fork. Diseno aditivo (--profile basic filtra el registro; sin herramientas envoltorio, CONV-0001). El perfil se deriva de lo que AGENTS.md del template usa: 12 tools y 3 prompts, no 8.
+
 ```toml
 id = "TASK-CONTEXTO-EFICIEN-0005"
 title = "Superficie de herramientas por perfil"
-state = "todo"
+state = "done"
 priority = "p2"
 owner = "rafex"
 labels = ["interfaz"]
-dependencies = ["TASK-CONTEXTO-EFICIEN-0004"]
-expected_files = ["../SpecNative-Development/tools/specnative_mcp.py", "../SpecNative-Development/tests/test_framework.py"]
-close_criteria = "El perfil reducido expone <= 8 tools; el perfil completo conserva las actuales; ambos están cubiertos por pruebas."
-validation = ["pytest -q tests/test_framework.py", "python3 tools/measure_context.py --profile basic"]
+dependencies = ["TASK-CONTEXTO-EFICIEN-0002", "TASK-CONTEXTO-EFICIEN-0007"]
+expected_files = ["../SpecNative-Development/tools/specnative_mcp.py", "../SpecNative-Development/tools/measure_context.py", "../SpecNative-Development/tests/test_profiles.py"]
+close_criteria = "El perfil basic expone sólo las herramientas y prompts que el AGENTS.md del template manda usar (12 tools y 3 prompts) y su esquema pesa menos de la mitad del completo; el perfil full conserva las 34 tools; una prueba mantiene el perfil igual a AGENTS.md."
+validation = ["python3 -m unittest tests.test_profiles", "python3 tools/measure_context.py --repo Template-Project-Agents-AI --server-args \"--profile basic\""]
+completion_evidence = ["Framework, commit 310268d (rama feat/contexto-por-niveles): --profile {full,basic} y SPECNATIVE_PROFILE; filtro sobre el registro de mcp.tool y mcp.prompt, sin herramientas envoltorio. basic = 12 tools y 3 prompts derivados de lo que AGENTS.md del template usa; full = 34 tools y 12 prompts, sin cambios. Medido con tools/measure_context.py sobre el template: esquema 7155 -> 3087 tok (-57%); tools 5478 -> 2372, prompts 1164 -> 202. tests/test_profiles.py: 10 pruebas (full por defecto, basic exacto, recursos sin filtrar, variable de entorno, perfil invalido, flag de escritura en ambos perfiles, basic igual a AGENTS.md y sus prompts, esquema basic < mitad del completo). unittest discover: Ran 109 tests, OK; validate, sync_agent_commands --check, check_duplication y py_compile correctos. DESVIACION: la meta era <= 8 tools; con 8, AGENTS.md nombraria herramientas inexistentes, asi que el perfil se derivo de AGENTS.md (12). Spec y tarea ajustadas con el motivo."]
 ```
 
-Agrupar por intención (`brief`, `next`, `read`, `record`, `update_task`, `checkpoint`, `capture`, `close`) y exponerlas según perfil. Las herramientas actuales siguen disponibles en el perfil completo.
+Perfil `--profile basic` como filtro del registro, sin herramientas envoltorio (CONV-0001). Se derivó de lo que `AGENTS.md` usa en lugar de fijar un número: 12 tools y 3 prompts. Las herramientas actuales siguen en el perfil completo.
 
 ### TASK-CONTEXTO-EFICIEN-0006 - Perfil starter y conversación en lenguaje llano
 
