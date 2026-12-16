@@ -3,9 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import sqlite3
-import struct
 import threading
 import time
 from contextlib import contextmanager
@@ -14,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from . import vectors
 from .database import migrate, schema_directory
 
 
@@ -88,11 +87,8 @@ class HistoryStore:
                 os.chmod(path.parent, 0o700)
             except OSError:
                 pass
-            try:
-                import sqlite_vec
-
-                self._sqlite_vec = sqlite_vec
-            except ImportError:
+            self._sqlite_vec = vectors.import_sqlite_vec()
+            if self._sqlite_vec is None:
                 self.vector_enabled = False
                 self.vector_error = "No se pudo cargar sqlite-vec; se guardará el historial sin búsqueda vectorial."
             with self._connect() as connection:
@@ -113,14 +109,8 @@ class HistoryStore:
         connection.row_factory = sqlite3.Row
         if self._sqlite_vec is not None:
             try:
-                connection.enable_load_extension(True)
-                self._sqlite_vec.load(connection)
-                connection.enable_load_extension(False)
+                vectors.load_extension(connection, self._sqlite_vec)
             except (sqlite3.Error, OSError) as error:
-                try:
-                    connection.enable_load_extension(False)
-                except sqlite3.Error:
-                    pass
                 self.vector_enabled = False
                 self.vector_error = f"No se pudo activar sqlite-vec ({type(error).__name__}); el historial seguirá disponible."
         try:
@@ -242,10 +232,7 @@ class HistoryStore:
         self.vector_error = None
         self._start_reindex()
 
-    @staticmethod
-    def embedding_profile_fingerprint(model: str, base_url: str | None) -> str:
-        raw = f"{base_url or ''}\0{model}"
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
+    embedding_profile_fingerprint = staticmethod(vectors.profile_fingerprint)
 
     def mark_embedding_profile_tested(self, model: str, base_url: str | None) -> None:
         if self.path is None:
@@ -269,7 +256,7 @@ class HistoryStore:
         return self.embedding_profile_fingerprint(getattr(client, "model", ""), getattr(client, "base_url", None))
 
     def _table_for_fingerprint(self, fingerprint: str) -> str:
-        return "memory_vectors_" + re.sub(r"[^a-f0-9]", "", fingerprint)
+        return vectors.table_name("memory_vectors_", fingerprint)
 
     def _start_reindex(self) -> None:
         if self.path is None or self.embedding_client is None or self._sqlite_vec is None:
@@ -353,11 +340,11 @@ class HistoryStore:
                                 return
                             with self._connect() as connection:
                                 if not self._table_exists(connection, table):
-                                    connection.execute(f"CREATE VIRTUAL TABLE {table} USING vec0(embedding float[{dimension}], +initiative TEXT)")
+                                    vectors.create_table(connection, table, dimension, "+initiative TEXT")
                                 connection.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES(?,?)", ("vector_build_dimension_" + fingerprint, str(dimension)))
                                 connection.execute(
                                     f"INSERT OR REPLACE INTO {table}(rowid,embedding,initiative) VALUES(?,?,?)",
-                                    (row["id"], self._serialize_vector(vector), row["initiative"]),
+                                    (row["id"], vectors.serialize(vector), row["initiative"]),
                                 )
         except Exception as error:
             self._set_vector_error(f"No se pudo reconstruir el índice vectorial ({type(error).__name__}); el historial SQL se conserva.")
@@ -367,13 +354,7 @@ class HistoryStore:
             except Exception:
                 pass
 
-    @staticmethod
-    def _table_exists(connection, table: str) -> bool:
-        return connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() is not None
-
-    @staticmethod
-    def _serialize_vector(vector: list[float]) -> bytes:
-        return struct.pack(f"{len(vector)}f", *vector)
+    _table_exists = staticmethod(vectors.table_exists)
 
     def _insert_vector(self, turn_id: int, initiative: str, vector: list[float]) -> None:
         # Kept as a compatibility hook; insertion is owned by the background worker.
@@ -393,11 +374,7 @@ class HistoryStore:
             table = self._table_for_fingerprint(fingerprint)
             vector = self.embedding_client.embed(query)
             with self._connect() as connection:
-                rows = connection.execute(
-                    f"SELECT rowid AS id, distance FROM {table} WHERE embedding MATCH ? AND k = ? ORDER BY distance",
-                    (self._serialize_vector(vector), max(limit * 4, limit)),
-                ).fetchall()
-                by_id = {int(row["id"]): float(row["distance"]) for row in rows}
+                by_id = dict(vectors.nearest(connection, table, vector, max(limit * 4, limit)))
                 if not by_id:
                     return []
                 marks = ",".join("?" for _ in by_id)
