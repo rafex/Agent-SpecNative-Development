@@ -31,7 +31,7 @@ local_scheme = "node-and-date"
 where = ["src"]
 
 [tool.setuptools.package-data]
-specnative_pilot = ["resources/**/*.md"]
+specnative_pilot = ["resources/**/*.md", "resources/**/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

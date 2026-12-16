@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from .database import migrate, schema_directory
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -94,47 +96,7 @@ class HistoryStore:
                 self.vector_enabled = False
                 self.vector_error = "No se pudo cargar sqlite-vec; se guardará el historial sin búsqueda vectorial."
             with self._connect() as connection:
-                connection.executescript(
-                    """
-                    CREATE TABLE IF NOT EXISTS calls (
-                        id INTEGER PRIMARY KEY,
-                        timestamp TEXT NOT NULL,
-                        model TEXT,
-                        endpoint TEXT,
-                        elapsed_ms REAL NOT NULL,
-                        success INTEGER NOT NULL,
-                        error_type TEXT,
-                        status_code INTEGER,
-                        finish_reason TEXT,
-                        request_type TEXT NOT NULL DEFAULT 'chat',
-                        cached_tokens INTEGER,
-                        input_tokens INTEGER,
-                        output_tokens INTEGER
-                    );
-                    CREATE TABLE IF NOT EXISTS turns (
-                        id INTEGER PRIMARY KEY,
-                        timestamp TEXT NOT NULL,
-                        session_id TEXT,
-                        initiative TEXT NOT NULL,
-                        user_message TEXT NOT NULL,
-                        assistant_message TEXT NOT NULL,
-                        source_hash TEXT UNIQUE
-                    );
-                    CREATE TABLE IF NOT EXISTS metadata (
-                        key TEXT PRIMARY KEY,
-                        value TEXT NOT NULL
-                    );
-                    """
-                )
-                columns = {row[1] for row in connection.execute("PRAGMA table_info(calls)")}
-                for name, declaration in (
-                    ("request_type", "TEXT NOT NULL DEFAULT 'chat'"),
-                    ("cached_tokens", "INTEGER"),
-                    ("input_tokens", "INTEGER"),
-                    ("output_tokens", "INTEGER"),
-                ):
-                    if name not in columns:
-                        connection.execute(f"ALTER TABLE calls ADD COLUMN {name} {declaration}")
+                migrate(connection, schema_directory("memory"))
                 try:
                     os.chmod(path, 0o600)
                 except OSError:

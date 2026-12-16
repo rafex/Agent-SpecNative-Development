@@ -153,3 +153,49 @@ def test_imports_legacy_jsonl_once_and_clear_removes_it(tmp_path):
     assert len(history.list_records()["turns"]) == 1
     history.clear()
     assert not legacy.exists()
+
+
+LEGACY_SCHEMA = """
+CREATE TABLE calls (
+    id INTEGER PRIMARY KEY, timestamp TEXT NOT NULL, model TEXT, endpoint TEXT,
+    elapsed_ms REAL NOT NULL, success INTEGER NOT NULL, error_type TEXT,
+    status_code INTEGER, finish_reason TEXT
+);
+CREATE TABLE turns (
+    id INTEGER PRIMARY KEY, timestamp TEXT NOT NULL, session_id TEXT, initiative TEXT NOT NULL,
+    user_message TEXT NOT NULL, assistant_message TEXT NOT NULL, source_hash TEXT UNIQUE
+);
+CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+
+def test_history_adopts_a_database_created_before_versioning(tmp_path):
+    path = tmp_path / "memory.sqlite3"
+    legacy = sqlite3.connect(path)
+    legacy.executescript(LEGACY_SCHEMA)
+    legacy.executemany(
+        "INSERT INTO calls (timestamp, model, elapsed_ms, success) VALUES (?, 'm', 1.0, 1)",
+        [(f"t{number}",) for number in range(26)],
+    )
+    legacy.execute("INSERT INTO turns (timestamp, initiative, user_message, assistant_message) VALUES ('t', 'x', 'q', 'a')")
+    legacy.commit()
+    legacy.close()
+
+    history = HistoryStore(path)
+    history.record_call(model="m", endpoint=None, elapsed_ms=2.0, success=True, input_tokens=7)
+
+    records = history.list_records()
+    assert len(records["calls"]) == 27
+    assert records["turns"][0]["user_message"] == "q"
+    check = sqlite3.connect(path)
+    assert check.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert check.execute("SELECT input_tokens FROM calls ORDER BY id DESC").fetchone()[0] == 7
+    assert check.execute("SELECT request_type FROM calls ORDER BY id").fetchone()[0] == "chat"
+
+
+def test_history_leaves_no_schema_of_its_own():
+    import inspect
+    from specnative_pilot import history
+
+    source = inspect.getsource(history)
+    assert "CREATE TABLE" not in source and "ALTER TABLE" not in source
