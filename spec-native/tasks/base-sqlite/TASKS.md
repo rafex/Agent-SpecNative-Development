@@ -15,7 +15,7 @@ state = "todo"
 ```toml
 id = "TASK-BASE-SQLITE-0001"
 title = "Esquema SQL compartido y migrador por user_version"
-state = "todo"
+state = "done"
 priority = "p0"
 owner = "rafex"
 labels = ["sqlite", "rust"]
@@ -23,6 +23,7 @@ dependencies = []
 expected_files = ["pilot/src/specnative_pilot/database.py", "pilot/src/specnative_pilot/resources/sql/memory/0001_memory.sql", "pilot/pyproject.toml", "pilot/tests/test_database.py"]
 close_criteria = "Un migrador aplica archivos .sql numerados con PRAGMA user_version, adopta bases heredadas añadiendo sólo las columnas que faltan (tomadas del esquema base) y está cubierto por pruebas con una base nueva, una heredada y una ya migrada."
 validation = ["pytest -q pilot/tests/test_database.py"]
+completion_evidence = ["Commit b3c07d6 (feat/contexto-eficiente): pilot/src/specnative_pilot/database.py (migrate, migration_files, schema_directory, MigrationError), resources/sql/memory/0001_memory.sql y pyproject con resources/**/*.sql. pilot/tests/test_database.py: 11 pruebas (base nueva, migrar dos veces, base heredada conserva filas y gana columnas, heredada adoptada == nueva, base de un agente mas nuevo rechazada, migraciones en orden y una sola vez, rollback ante fallo, huecos y nombres invalidos, columna sin default no adoptable). El wheel (uv build) contiene resources/sql/memory/0001_memory.sql. check_duplication.py src: sin funciones duplicadas."]
 ```
 
 Módulo `database.py` con `migrate(connection, directory)`. Los `.sql` van como
@@ -35,7 +36,7 @@ que no hay una segunda lista de columnas que mantener.
 ```toml
 id = "TASK-BASE-SQLITE-0002"
 title = "Memoria del agente sobre el migrador"
-state = "todo"
+state = "done"
 priority = "p0"
 owner = "rafex"
 labels = ["sqlite"]
@@ -43,6 +44,7 @@ dependencies = ["TASK-BASE-SQLITE-0001"]
 expected_files = ["pilot/src/specnative_pilot/history.py", "pilot/tests/test_history.py"]
 close_criteria = "history.py no tiene CREATE TABLE ni ALTER TABLE propios; una copia de la base real del autor conserva sus 26 llamadas, gana las columnas faltantes y queda en user_version 1."
 validation = ["pytest -q pilot/tests"]
+completion_evidence = ["Commit b3c07d6: history.py llama a migrate(connection, schema_directory('memory')) y ya no contiene CREATE TABLE ni ALTER TABLE (lo vigila test_history_leaves_no_schema_of_its_own). Sobre una copia de la base real del autor (user_version 0, 26 llamadas, 9 columnas en calls): queda en user_version 1, conserva las 26 llamadas, calls tiene 13 columnas y request_type vale chat en las filas viejas; la base original no se modifico (cmp). pytest -q pilot/tests: 158 passed."]
 ```
 
 Sustituir el `executescript` y el bucle de `ALTER TABLE` de `history.py` por una
