@@ -95,7 +95,7 @@ al día.
 ```toml
 id = "TASK-BASE-SQLITE-0005"
 title = "Contrato para el agente en Rust"
-state = "todo"
+state = "done"
 priority = "p2"
 owner = "rafex"
 labels = ["rust", "docs"]
@@ -103,6 +103,7 @@ dependencies = ["TASK-BASE-SQLITE-0002", "TASK-BASE-SQLITE-0004"]
 expected_files = ["docs/sqlite-contract.md", "docs/history-and-sqlite.md", "pilot/tests/test_sqlite_contract.py"]
 close_criteria = "docs/sqlite-contract.md describe ubicación y permisos, el algoritmo del migrador, la regla de adopción y las tablas de ambas bases; una prueba falla si el contrato y los .sql dejan de coincidir."
 validation = ["pytest -q pilot/tests/test_sqlite_contract.py"]
+completion_evidence = ["Commit 54da903 (agente): docs/sqlite-contract.md (bases y ubicacion, permisos, algoritmo de migracion por user_version, adopcion de bases heredadas, esquema vigente de memory e index, tablas sqlite-vec fuera de user_version, reglas del indice) y database.describe_schema(), que genera el listado publicado. pilot/tests/test_sqlite_contract.py: 6 pruebas; falla si el contrato y los .sql divergen. Comprobado que muerde: cambiar output_tokens a TEXT en 0001_memory.sql hizo fallar la prueba con el mensaje de regenerar, y al restaurarlo paso. pytest -q pilot/tests: 180 passed; check_duplication src: sin duplicados."]
 ```
 
 Documento para quien escriba el agente en Rust, y una prueba que impide que el
