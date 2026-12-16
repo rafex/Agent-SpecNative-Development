@@ -26,12 +26,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
 thiserror = "2"
+tempfile = "3"
 clap = { version = "4", features = ["derive", "env"] }
 rmcp = { version = "3", features = ["client", "server", "transport-child-process", "transport-io"] }
 regex = "1"
+rpassword = "7"
 
 [dev-dependencies]
-tempfile = "3"
 rig-core = { version = "=0.47.2", features = ["reqwest", "test-utils"] }
 
 [lints.rust]

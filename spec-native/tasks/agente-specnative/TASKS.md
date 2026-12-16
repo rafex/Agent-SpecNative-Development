@@ -593,14 +593,15 @@ La búsqueda semántica queda opcional cuando el proveedor configurado carece de
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0030"
 title = "Rust: configuración y secretos (TOML, SOPS/age, gopass)"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
 dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
 expected_files = []
 close_criteria = "asn lee la misma agent.toml y los mismos archivos de secretos que el piloto y nunca escribe la API key en claro."
-validation = ["cargo test config secrets"]
+validation = ["make rust-check", "cargo test --test secrets_real"]
+completion_evidence = ["make rust-check pasa. src/config.rs (13 pruebas, portadas de test_config.py más precedencia global/proyecto/entorno y paths), src/secrets.rs (12 pruebas, portadas de test_secrets.py con un ejecutor falso) y src/secret_setup.rs (14 pruebas: auth global y de proyecto, confirmación de reemplazo, herramientas faltantes, init sops/gopass, edición de agent.toml que conserva comentarios y otras tablas). tests/secrets_real.rs usa sops y age reales en un HOME aislado (no toca ~/.age/asn-key.txt): asn cifra la API key con authenticate, la resuelve con resolve_credentials, el archivo no contiene la clave en claro, y el piloto Python (specnative_pilot.secrets) descifra el mismo archivo y lee el mismo agent.toml, con el mismo resultado. NO incluido: los comandos asn --auth y asn secrets init como CLI (TASK-AGENTE-SPECNATIV-0033; aquí están las funciones y TerminalPrompter). Cambios de diseño: backend y service_tier son enums, el MCP explícito es un par McpRuntime (python y script siempre juntos) y effective_reasoning_effort ya no recibe api_base, que el piloto ignoraba."]
 ```
 
 Portar config.py, secrets.py y secret_setup.py: resolución de modelo/endpoint/API key por entorno, proyecto y global; descifrado SOPS en memoria; asn --auth y asn secrets init.

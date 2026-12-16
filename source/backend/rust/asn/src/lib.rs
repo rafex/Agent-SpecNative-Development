@@ -6,6 +6,11 @@
 //! - [`agent`]: orquestación con Rig; sólo prepara propuestas, nunca escribe archivos.
 
 pub mod agent;
+pub mod config;
 pub mod domain;
+pub mod env;
 pub mod mcp;
 pub mod ports;
+pub mod secret_setup;
+pub mod secrets;
+pub mod process;
