@@ -34,7 +34,7 @@ tendría un único consumidor. Sin cambio de comportamiento.
 ```toml
 id = "TASK-BUSQUEDA-SEMANT-0002"
 title = "Fragmentos y búsqueda por palabras con FTS5"
-state = "todo"
+state = "done"
 priority = "p0"
 owner = "rafex"
 labels = ["fts5", "indice"]
@@ -42,6 +42,7 @@ dependencies = []
 expected_files = ["pilot/src/specnative_pilot/resources/sql/index/0002_search.sql", "pilot/src/specnative_pilot/project_index.py", "pilot/src/specnative_pilot/chunks.py", "pilot/src/specnative_pilot/cli.py", "pilot/tests/test_chunks.py", "pilot/tests/test_project_search.py"]
 close_criteria = "El índice guarda cada documento en tres niveles enlazados por padre (documento, título, párrafo) con ruta, encabezado, texto y hash; un índice FTS5 cubre los párrafos; asn index search devuelve párrafos con su título y documento sin embeddings; status detecta un cambio en el texto de un documento; la migración 0002 adopta un índice 0001 existente."
 validation = ["pytest -q pilot/tests/test_chunks.py pilot/tests/test_project_search.py", "asn index search --repo . 'dependencias de tareas'"]
+completion_evidence = ["Commit 135e12e (agente): chunks.py (split_document: documento, titulo y parrafo con padre, bloques de codigo enteros, parrafos mayores de 1500 caracteres cortados por linea), resources/sql/index/0002_search.sql (tabla chunks con level y parent_id, vista paragraphs y FTS5 con contenido externo sobre la vista, tokenizer unicode61 sin diacriticos), project_search.py (consulta FTS5 con cada palabra entre comillas, identificadores con guiones como frase, bm25 con titulo x5, apertura de solo lectura), asn index search --limit en cli.py, y project_index.py con Snapshot cuyo hash incluye el texto de los documentos. describe_schema ignora las tablas sombra de FTS5. tests: test_chunks 14, test_project_search 22, test_project_index ampliado (documento editado sin tocar el export deja el indice desactualizado, documento declarado inexistente se avisa, ruta fuera del repositorio nunca se lee). pytest -q pilot/tests: 228 passed; check_duplication src: sin duplicados; el contrato SQLite se regenero y su prueba pasa. Sobre este repositorio con el MCP del framework: 344 fragmentos (13 documentos, 110 titulos, 221 parrafos), 0 huerfanos, maximo 1500 caracteres, 290 hashes distintos (16% menos vectores por la cache). Consultas reales devuelven el parrafo correcto con documento y titulo. HALLAZGO: las palabras vacias (entre, que, el) aportan coincidencias de relleno; no se filtraron a ojo, queda para que TASK-BUSQUEDA-SEMANT-0003 lo mida. LIMITE: sólo se indexan specs, archivos de tareas y decisiones, que son lo que export_index declara; ARCHITECTURE, CONVENTIONS y PRODUCT no estan."]
 ```
 
 Modelo de datos de la estrategia jerárquica (DEC-0005): una tabla `chunks` con
