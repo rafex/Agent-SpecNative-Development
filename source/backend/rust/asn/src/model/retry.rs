@@ -167,7 +167,7 @@ impl AgentHook for EmptyOutputRetry {
     }
 }
 
-fn finish_reason_text(reason: &FinishReason) -> String {
+pub(crate) fn finish_reason_text(reason: &FinishReason) -> String {
     match reason {
         FinishReason::Stop => "stop".into(),
         FinishReason::Length => "length".into(),

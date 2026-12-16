@@ -73,7 +73,7 @@ async fn run_asn(base: &str, inputs: &[&str], extra: &[&str]) -> Option<(i32, St
         runner: Arc::new(SystemRunner),
         cwd: root.clone(),
         failures: Arc::new(FailureLog::new(vec![logs.path().to_path_buf()])),
-        history: Arc::new(NullHistory),
+        history: Some(Arc::new(NullHistory)),
     };
     let (root_s, python_s, script_s) = (root.to_str()?, python.to_str()?, script.to_str()?);
     let mut argv = vec!["asn", "--repo", root_s, "--mcp-python", python_s, "--mcp-script", script_s, "--secrets-backend", "none"];
@@ -112,4 +112,122 @@ async fn test_mcp_runs_the_full_model_tool_model_cycle() {
     assert!(out.contains("Prueba agente-MCP validada") && out.contains("Peticiones al modelo: 2"), "{out}");
     let second: Value = serde_json::from_str(&log.lock().unwrap()[1].body).unwrap();
     assert!(second["messages"].to_string().contains("call_1"), "la segunda petición lleva el resultado de status");
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// `asn index …` con el MCP real sobre una copia de `spec-native/` en un directorio temporal.
+#[tokio::test]
+async fn the_project_index_is_built_checked_and_searched_through_the_real_mcp() {
+    let Some((root, python, script)) = paths() else { return };
+    let repo = tempfile::tempdir().unwrap();
+    copy_dir(&root.join("spec-native"), &repo.path().join("spec-native"));
+    let home = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().unwrap();
+    let ctx = Context {
+        env: Env::with_home(home.path()),
+        runner: Arc::new(SystemRunner),
+        cwd: repo.path().to_path_buf(),
+        failures: Arc::new(FailureLog::new(vec![logs.path().to_path_buf()])),
+        history: Some(Arc::new(NullHistory)),
+    };
+    let (repo_s, python_s, script_s) = (repo.path().to_str().unwrap(), python.to_str().unwrap(), script.to_str().unwrap());
+    let run_index = |args: Vec<&'static str>| {
+        let (ctx, repo_s, python_s, script_s) = (&ctx, repo_s, python_s, script_s);
+        async move {
+            let mut argv = vec!["asn", "index"];
+            argv.extend(args);
+            argv.extend(["--repo", repo_s, "--mcp-python", python_s, "--mcp-script", script_s]);
+            let mut term = ScriptedTerminal::new(&[]);
+            let code = run(Cli::try_parse_from(argv).unwrap(), ctx, &mut term, &mut NoPrompts).await;
+            (code, term.text())
+        }
+    };
+
+    let (code, out) = run_index(vec!["build"]).await;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Índice del proyecto reconstruido en .specnative/agent/index.sqlite3"), "{out}");
+    assert!(out.contains("specs: ") && out.contains("tasks: ") && out.contains("chunks: "), "{out}");
+    assert!(!out.contains("Aviso:"), "un MCP actual exporta tareas y decisiones: {out}");
+
+    let (code, out) = run_index(vec!["status"]).await;
+    assert_eq!((code, out.contains("al día")), (0, true), "{out}");
+
+    let (code, out) = run_index(vec!["search", "sqlite-vec"]).await;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.starts_with("1. spec-native/"), "{out}");
+
+    // Editar un documento declarado deja el índice desactualizado.
+    let decision = std::fs::read_dir(repo.path().join("spec-native/decisions"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "md") && p.file_name().unwrap().to_string_lossy().starts_with("DEC-"))
+        .unwrap();
+    let mut text = std::fs::read_to_string(&decision).unwrap();
+    text.push_str("\nuna nota nueva\n");
+    std::fs::write(&decision, text).unwrap();
+    let (code, out) = run_index(vec!["status"]).await;
+    assert_eq!((code, out.contains("desactualizado")), (1, true), "{out}");
+    let (code, _) = run_index(vec!["build"]).await;
+    assert_eq!(code, 0);
+    let (code, out) = run_index(vec!["status"]).await;
+    assert_eq!((code, out.contains("al día")), (0, true), "{out}");
+}
+
+/// Una conversación completa con el MCP real y el historial SQLite real, en un repositorio temporal.
+#[tokio::test]
+async fn a_conversation_is_saved_in_the_sqlite_history_with_its_model_calls() {
+    use asn::history_store::HistoryStore;
+
+    let Some((root, python, script)) = paths() else { return };
+    let repo = tempfile::tempdir().unwrap();
+    copy_dir(&root.join("spec-native"), &repo.path().join("spec-native"));
+    // El preflight del framework exige estos dos archivos además de spec-native/.
+    std::fs::copy(root.join("AGENTS.md"), repo.path().join("AGENTS.md")).unwrap();
+    std::fs::create_dir_all(repo.path().join(".specnative")).unwrap();
+    std::fs::copy(root.join(".specnative/SCHEMA.md"), repo.path().join(".specnative/SCHEMA.md")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().unwrap();
+    let (base, _log) = serve(vec![(200, text_reply("SpecNative guarda el contexto en el repositorio."))]).await;
+    let ctx = Context {
+        env: Env::with_home(home.path())
+            .set("SPECNATIVE_AGENT_MODEL", "gpt-x")
+            .set("SPECNATIVE_AGENT_API_BASE", &base)
+            .set("OPENAI_API_KEY", "tok-E2E-SECRET-123456"),
+        runner: Arc::new(SystemRunner),
+        cwd: repo.path().to_path_buf(),
+        failures: Arc::new(FailureLog::new(vec![logs.path().to_path_buf()])),
+        history: None,
+    };
+    let argv = [
+        "asn", "--repo", repo.path().to_str().unwrap(), "--mcp-python", python.to_str().unwrap(), "--mcp-script",
+        script.to_str().unwrap(), "--secrets-backend", "none", "--initiative", "demo-memoria",
+    ];
+    let mut term = ScriptedTerminal::new(&["¿Qué es SpecNative?", "/quit"]);
+    let code = run(Cli::try_parse_from(argv).unwrap(), &ctx, &mut term, &mut NoPrompts).await;
+    assert_eq!(code, 0, "{}", term.text());
+
+    let store = HistoryStore::open(&repo.path().join(".specnative/agent/memory.sqlite3")).unwrap();
+    let records = store.list_records(10).unwrap();
+    assert_eq!(records.turns.len(), 1);
+    assert_eq!(records.turns[0]["user_message"], "¿Qué es SpecNative?");
+    assert_eq!(records.turns[0]["assistant_message"], "SpecNative guarda el contexto en el repositorio.");
+    assert_eq!(records.turns[0]["initiative"], "demo-memoria");
+    assert_eq!(records.calls.len(), 1, "una petición al modelo");
+    let call = &records.calls[0];
+    assert_eq!((call["model"].as_str(), call["request_type"].as_str(), call["success"].as_i64()), (Some("gpt-x"), Some("chat"), Some(1)));
+    assert_eq!((call["input_tokens"].as_i64(), call["output_tokens"].as_i64()), (Some(1), Some(1)));
+    let endpoint = call["endpoint"].as_str().unwrap();
+    assert!(endpoint.starts_with("http://127.0.0.1:") && !endpoint.contains("tok-E2E"), "{endpoint}");
 }

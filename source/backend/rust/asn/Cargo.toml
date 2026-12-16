@@ -34,12 +34,18 @@ regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 uuid = { version = "1", features = ["v4"] }
 rpassword = "7"
+# SQLite con FTS5 compilado dentro del binario (DEC-0003/0004) y la misma sqlite-vec 0.1.9 del piloto.
+rusqlite = { version = "0.44", features = ["bundled"] }
+sqlite-vec = "=0.1.9"
+sha2 = "0.10"
 
 [dev-dependencies]
 rig-core = { version = "=0.47.2", features = ["reqwest", "test-utils"] }
 
 [lints.rust]
-unsafe_code = "forbid"
+# `deny` y no `forbid`: sqlite-vec sólo se registra con una llamada FFI, aislada y justificada
+# en src/sqlite_ext.rs. Cualquier otro `unsafe` sigue siendo un error.
+unsafe_code = "deny"
 
 [lints.clippy]
 unwrap_used = "deny"

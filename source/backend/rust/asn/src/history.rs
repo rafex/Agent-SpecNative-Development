@@ -2,6 +2,7 @@
 //! mientras tanto, [`NullHistory`] no recuerda ni guarda nada.
 
 use crate::agent::Memory;
+use crate::history_store::CallRecord;
 
 pub trait History: Send + Sync {
     /// Recuerdos relevantes para el mensaje, de conversaciones anteriores.
@@ -9,6 +10,9 @@ pub trait History: Send + Sync {
 
     /// Guarda un turno completado.
     fn record_turn(&self, user_message: &str, assistant_text: &str, initiative: &str, session_id: &str);
+
+    /// Anota una llamada al modelo de chat; por defecto no se guarda nada.
+    fn record_call(&self, _call: &CallRecord) {}
 
     /// Motivo por el que la búsqueda vectorial está degradada, si lo está.
     fn vector_error(&self) -> Option<String> {

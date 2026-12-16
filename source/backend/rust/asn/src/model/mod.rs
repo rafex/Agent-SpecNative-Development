@@ -1,8 +1,10 @@
 //! Proveedor de modelo: perfil del endpoint, cliente OpenAI-compatible de Rig y política de reintentos.
 
+pub mod calls;
 pub mod profile;
 pub mod retry;
 
+pub use calls::CallRecorder;
 pub use profile::ModelProfile;
 pub use retry::{EmptyModelOutputError, EmptyOutputRetry, RetryOutcome};
 

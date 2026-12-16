@@ -3,7 +3,11 @@
 
 use asn::agent::{AgentError, Memory, SpecNativeAgent};
 use asn::config::ServiceTier;
+use std::sync::{Arc, Mutex};
+
 use asn::domain::Document;
+use asn::history::History;
+use asn::history_store::CallRecord;
 use asn::model::ModelProfile;
 use rig_core::completion::FinishReason;
 use rig_core::test_utils::{MockCompletionModel, MockTurn};
@@ -177,4 +181,64 @@ async fn the_task_carries_the_context_memories_and_the_safe_prompt() {
         assert!(sent.contains(expected), "falta {expected:?} en el prompt");
     }
     assert!(!sent.contains("Facebook"));
+}
+
+/// Un historial que sólo recuerda las llamadas al modelo que le anotan.
+#[derive(Default)]
+struct Calls(Mutex<Vec<CallRecord>>);
+
+impl History for Calls {
+    fn recall(&self, _: &str, _: &str) -> Vec<Memory> {
+        Vec::new()
+    }
+    fn record_turn(&self, _: &str, _: &str, _: &str, _: &str) {}
+    fn record_call(&self, call: &CallRecord) {
+        self.0.lock().unwrap().push(call.clone());
+    }
+}
+
+fn recording(model: &MockCompletionModel, profile: ModelProfile) -> (SpecNativeAgent, Arc<Calls>) {
+    let calls = Arc::new(Calls::default());
+    (agent(model, profile).with_call_history(calls.clone()), calls)
+}
+
+#[tokio::test]
+async fn every_chat_call_is_recorded_with_its_result_and_a_safe_endpoint() {
+    let model = MockCompletionModel::from_turns([MockTurn::text("hola").with_finish_reason(FinishReason::Stop)]);
+    let profile = ModelProfile::new("gpt-x".into(), Some("https://usuario:clave@example.com/v1?api-key=zzz".into()), None, None);
+    let (asn, calls) = recording(&model, profile);
+    asn.run_turn("hola", "ctx", &[]).await.unwrap();
+    let recorded = calls.0.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 1);
+    let call = &recorded[0];
+    assert_eq!((call.model.as_str(), call.request_type.as_str(), call.success), ("gpt-x", "chat", true));
+    assert_eq!(call.endpoint.as_deref(), Some("https://example.com/v1"), "sin credenciales ni consulta");
+    assert_eq!(call.finish_reason.as_deref(), Some("stop"));
+    assert!(call.elapsed_ms >= 0.0 && call.error_type.is_none());
+}
+
+#[tokio::test]
+async fn each_empty_attempt_is_recorded_and_the_retry_still_works() {
+    let model = MockCompletionModel::from_turns([
+        empty(FinishReason::Length),
+        empty(FinishReason::Stop),
+        MockTurn::text("listo").with_finish_reason(FinishReason::Stop),
+    ]);
+    let (asn, calls) = recording(&model, groq_gpt_oss());
+    let result = asn.run_turn("hola", "ctx", &[]).await.unwrap();
+    assert_eq!((result.answer.as_str(), result.model_calls), ("listo", 3));
+    let reasons: Vec<Option<String>> = calls.0.lock().unwrap().iter().map(|c| c.finish_reason.clone()).collect();
+    assert_eq!(reasons, vec![Some("length".into()), Some("stop".into()), Some("stop".into())]);
+}
+
+#[tokio::test]
+async fn a_failed_run_is_recorded_as_a_failed_call() {
+    let model = MockCompletionModel::from_turns([MockTurn::error("el proveedor falló")]);
+    let (asn, calls) = recording(&model, generic());
+    assert!(asn.run_turn("hola", "ctx", &[]).await.is_err());
+    let recorded = calls.0.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 1);
+    assert!(!recorded[0].success);
+    assert_eq!(recorded[0].error_type.as_deref(), Some("PromptError"));
+    assert_eq!(recorded[0].model, "gpt-x");
 }

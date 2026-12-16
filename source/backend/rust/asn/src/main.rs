@@ -4,7 +4,6 @@ use asn::cli::{Cli, Context, run};
 use asn::controller::StdTerminal;
 use asn::env::Env;
 use asn::failure_log::FailureLog;
-use asn::history::NullHistory;
 use asn::process::SystemRunner;
 use asn::secret_setup::TerminalPrompter;
 use clap::Parser;
@@ -18,7 +17,7 @@ async fn main() {
         env,
         runner: Arc::new(SystemRunner),
         cwd: std::env::current_dir().unwrap_or_else(|_| ".".into()),
-        history: Arc::new(NullHistory),
+        history: None,
     };
     let mut terminal = StdTerminal;
     let code = run(cli, &ctx, &mut terminal, &mut TerminalPrompter).await;

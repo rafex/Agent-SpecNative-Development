@@ -9,7 +9,10 @@ use crate::config::{Config, LoadOptions, SecretsBackend, effective_reasoning_eff
 use crate::controller::{Controller, ControllerError, Terminal};
 use crate::env::Env;
 use crate::failure_log::{Failure, FailureLog};
-use crate::history::History;
+use crate::embeddings::{HttpEmbedder, check_embeddings};
+use crate::history::{History, NullHistory};
+use crate::history_store::HistoryStore;
+use crate::database::database_path;
 use crate::mcp::{ProcessConnector, SpecNativeMcp, resolve_project_repo};
 use crate::mcp::discovery::McpRuntime;
 use crate::mcp_check::check_agent_mcp;
@@ -19,10 +22,6 @@ use crate::project_setup::{Client, setup_project};
 use crate::provider_check::{check_provider, list_provider_models, prepare_request};
 use crate::secret_setup::{InitOptions, Prompter, authenticate, initialize_secrets};
 use crate::secrets::{ResolvedCredentials, credential_setup_message, missing_credential_names, resolve_credentials};
-
-const PENDING_MEMORY: &str =
-    "Este comando depende de la memoria SQLite y el índice del proyecto, que aún no están en la versión Rust \
-(TASK-AGENTE-SPECNATIV-0034). Usa el piloto Python mientras tanto.";
 
 #[derive(Debug, Parser)]
 #[command(name = "asn", version, about = "Piloto interactivo de definición SpecNative")]
@@ -44,19 +43,19 @@ pub struct Cli {
     /// Valida endpoint, modelo y credencial de embeddings.
     #[arg(long)]
     pub test_embeddings: bool,
-    #[arg(long)]
+    #[arg(long, global = true)]
     pub initiative: Option<String>,
-    #[arg(long)]
+    #[arg(long, global = true)]
     pub config: Option<PathBuf>,
-    #[arg(long, value_enum)]
+    #[arg(long, value_enum, global = true)]
     pub question_mode: Option<QuestionMode>,
     /// Python que ejecuta el MCP externo.
-    #[arg(long, requires = "mcp_script")]
+    #[arg(long, requires = "mcp_script", global = true)]
     pub mcp_python: Option<PathBuf>,
     /// Script del MCP externo.
-    #[arg(long, requires = "mcp_python")]
+    #[arg(long, requires = "mcp_python", global = true)]
     pub mcp_script: Option<PathBuf>,
-    #[arg(long, value_enum)]
+    #[arg(long, value_enum, global = true)]
     pub secrets_backend: Option<BackendArg>,
     /// Archivo SOPS de credenciales.
     #[arg(long)]
@@ -191,7 +190,8 @@ pub struct Context {
     pub runner: Arc<dyn CommandRunner>,
     pub cwd: PathBuf,
     pub failures: Arc<FailureLog>,
-    pub history: Arc<dyn History>,
+    /// Historial inyectado (pruebas); `None` abre el SQLite del proyecto según la configuración.
+    pub history: Option<Arc<dyn History>>,
 }
 
 fn resolved(path: &Path) -> PathBuf {
@@ -212,10 +212,8 @@ pub async fn run<T: Terminal>(
         Some(Command::Secrets { action: SecretsAction::Init(args) }) => {
             return run_secrets_init(&cli, args, ctx, term, prompter);
         }
-        Some(Command::History { .. } | Command::Index { .. }) => {
-            term.say(PENDING_MEMORY);
-            return 2;
-        }
+        Some(Command::History { action }) => return crate::memory_commands::run_history(&cli, action, ctx, term),
+        Some(Command::Index { action }) => return crate::memory_commands::run_index(&cli, action, ctx, term).await,
         Some(Command::Setup { clients }) => return run_setup(&cli, *clients, ctx, term),
         Some(Command::Models) | None => {}
     }
@@ -237,8 +235,7 @@ pub async fn run<T: Terminal>(
         }
     };
     if cli.test_embeddings {
-        term.say(PENDING_MEMORY);
-        return 2;
+        return run_test_embeddings(ctx, term, &config).await;
     }
     let credentials = match resolve_credentials(&config, &ctx.env, ctx.runner.as_ref()) {
         Ok(credentials) => {
@@ -397,6 +394,91 @@ async fn run_test<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, cre
     }
 }
 
+/// Credencial y URL del endpoint de embeddings: los propios si están configurados y, si no, los del chat.
+///
+/// `chat` es la credencial del chat ya resuelta, o `None` si todavía no se resolvió: sólo se pide
+/// cuando hace falta, como en el piloto.
+fn embedding_endpoint(
+    ctx: &Context,
+    config: &Config,
+    chat: impl FnOnce() -> Option<ResolvedCredentials>,
+) -> (Option<String>, Option<String>) {
+    let override_var = config.embedding_api_key_env.as_deref().filter(|name| !name.is_empty());
+    let mut key = override_var.and_then(|name| ctx.env.get(name)).map(str::to_owned);
+    let needs_chat = (override_var.is_none() && key.is_none())
+        || (config.embedding_api_base.is_none() && config.api_base.is_none());
+    let resolved = if needs_chat { chat() } else { None };
+    if override_var.is_none() {
+        key = resolved.as_ref().and_then(|credentials| credentials.api_key.clone());
+    }
+    let base = config
+        .embedding_api_base
+        .clone()
+        .or_else(|| resolved.as_ref().map_or_else(|| config.api_base.clone(), |credentials| credentials.api_base.clone()));
+    (key, base)
+}
+
+async fn run_test_embeddings<T: Terminal>(ctx: &Context, term: &mut T, config: &Config) -> i32 {
+    let (key, base) = embedding_endpoint(ctx, config, || resolve_credentials(config, &ctx.env, ctx.runner.as_ref()).ok());
+    let result = match check_embeddings(key.as_deref(), config.embedding_model.as_deref(), base.as_deref()).await {
+        Ok(result) => result,
+        Err(error) => {
+            term.say(&format!("Falló la validación de embeddings: {error}"));
+            return 2;
+        }
+    };
+    if config.history {
+        let marked = HistoryStore::open(&database_path(&config.repo, "memory")).and_then(|store| {
+            store.mark_embedding_profile_tested(config.embedding_model.as_deref().unwrap_or_default(), base.as_deref())
+        });
+        if let Err(error) = marked {
+            term.say(&format!("Falló la validación de embeddings: {error}"));
+            return 2;
+        }
+    }
+    term.say(&format!(
+        "Embeddings validados: modelo `{}`, endpoint {}, dimensión {}, duración {:.0} ms.",
+        result.model, result.endpoint, result.dimension, result.elapsed_ms
+    ));
+    0
+}
+
+/// El historial de la sesión: el inyectado, el SQLite del proyecto o ninguno (`history = false`).
+///
+/// La búsqueda vectorial sólo se activa con un perfil de embeddings configurado y validado con
+/// `asn --test-embeddings`; en cualquier otro caso queda desactivada y se explica por qué.
+fn history_for<T: Terminal>(ctx: &Context, config: &Config, credentials: &ResolvedCredentials, term: &mut T) -> Arc<dyn History> {
+    if let Some(injected) = &ctx.history {
+        return injected.clone();
+    }
+    if !config.history {
+        return Arc::new(NullHistory);
+    }
+    let store = match HistoryStore::open(&database_path(&config.repo, "memory")) {
+        Ok(store) => store,
+        Err(error) => {
+            term.say(&format!("No se pudo abrir el historial ({error}); continúo sin memoria de conversaciones."));
+            return Arc::new(NullHistory);
+        }
+    };
+    let Some(model) = config.embedding_model.as_deref().filter(|model| !model.is_empty()) else {
+        store.disable_vectors("Búsqueda vectorial desactivada; configura [agent].embedding_model o SPECNATIVE_AGENT_EMBEDDING_MODEL.");
+        return Arc::new(store);
+    };
+    let (key, base) = embedding_endpoint(ctx, config, || Some(credentials.clone()));
+    match key.filter(|key| !key.is_empty()) {
+        None => store.disable_vectors("No se pudo configurar embeddings (SecretResolutionError); el historial sigue activo."),
+        Some(key) if store.embedding_profile_was_tested(model, base.as_deref()) => {
+            let embedder = HttpEmbedder::new(key, model, base).with_call_history(store.clone());
+            store.configure_embeddings(Arc::new(embedder));
+        }
+        Some(_) => store.disable_vectors(
+            "Perfil de embeddings sin validar; ejecuta `asn --test-embeddings` para habilitar la búsqueda vectorial.",
+        ),
+    }
+    Arc::new(store)
+}
+
 async fn run_models<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
     match list_provider_models(credentials).await {
         Err(error) => {
@@ -477,7 +559,8 @@ async fn run_conversation<T: Terminal>(
     };
     let build = || -> Result<_, ModelError> { build_from_credentials(&config, &credentials) };
     let result = {
-        let mut controller = Controller::new(config.clone(), &mut *term, ctx.failures.clone(), ctx.history.clone())
+        let history = history_for(ctx, &config, &credentials, term);
+        let mut controller = Controller::new(config.clone(), &mut *term, ctx.failures.clone(), history)
             .with_api_key(credentials.api_key.clone());
         // El preflight siempre corre: ASN valida el repositorio antes de iniciar el modelo.
         controller.run(mcp.clone(), build, cli.initiative.as_deref(), true).await

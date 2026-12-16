@@ -59,7 +59,7 @@ fn harness(env_vars: &[(&str, &str)]) -> Harness {
         runner: Arc::new(NoPrograms),
         cwd: repo.path().to_path_buf(),
         failures: Arc::new(FailureLog::new(vec![logs.path().to_path_buf()])),
-        history: Arc::new(NullHistory),
+        history: Some(Arc::new(NullHistory)),
     };
     Harness { ctx, repo, logs }
 }
@@ -119,16 +119,134 @@ async fn setup_failures_exit_with_two() {
     assert!(out.starts_with("Error configurando ASN:"), "{out}");
 }
 
+async fn run_cli_with_input(h: &Harness, args: &[&str], inputs: &[&str]) -> (i32, String) {
+    let mut argv = vec!["asn"];
+    argv.extend_from_slice(args);
+    let mut term = ScriptedTerminal::new(inputs);
+    let code = run(Cli::try_parse_from(argv).unwrap(), &h.ctx, &mut term, &mut NoPrompts).await;
+    (code, term.text())
+}
+
+fn memory_path(h: &Harness) -> PathBuf {
+    h.repo.path().join(".specnative/agent/memory.sqlite3")
+}
+
 #[tokio::test]
-async fn memory_commands_explain_they_are_not_ported_yet() {
+async fn history_commands_list_export_and_clear_the_local_memory() {
+    use asn::history_store::{CallRecord, HistoryStore};
+    use std::os::unix::fs::PermissionsExt;
+
     let h = harness(&[]);
-    for args in [&["history", "list"][..], &["index", "build"], &["index", "search", "texto"]] {
-        let (code, out) = run_cli(&h, args).await;
-        assert_eq!(code, 2, "{args:?}");
-        assert!(out.contains("TASK-AGENTE-SPECNATIV-0034"), "{out}");
-    }
-    let (code, _) = run_cli(&h, &["--test-embeddings"]).await;
+    let repo = h.repo.path().to_str().unwrap();
+    let (code, out) = run_cli(&h, &["history", "list", "--repo", repo]).await;
+    assert_eq!((code, out.trim()), (0, "Llamadas al modelo: 0; turnos guardados: 0"));
+
+    let store = HistoryStore::open(&memory_path(&h)).unwrap();
+    store.record_turn("primera línea\nsegunda línea", "respuesta", "demo", None).unwrap();
+    store
+        .record_call(&CallRecord { elapsed_ms: 311.4, success: true, cached_tokens: Some(9), ..CallRecord::chat("m1") })
+        .unwrap();
+    store
+        .record_call(&CallRecord { elapsed_ms: 5.0, success: false, error_type: Some("Timeout".into()), ..CallRecord::chat("m2") })
+        .unwrap();
+    let (code, out) = run_cli(&h, &["history", "list", "--repo", repo]).await;
+    assert_eq!(code, 0);
+    assert!(out.contains("Llamadas al modelo: 2; turnos guardados: 1"), "{out}");
+    assert!(out.contains("[chat]  m1  311 ms  ok  caché=9 tokens"), "{out}");
+    assert!(out.contains("[chat]  m2  5 ms  Timeout"), "{out}");
+    assert!(out.contains("  demo  primera línea segunda línea"), "los saltos de línea se aplanan: {out}");
+
+    let (code, out) = run_cli(&h, &["history", "export", "--repo", repo]).await;
+    assert_eq!(code, 0);
+    assert_eq!(out.lines().count(), 3, "{out}");
+    assert!(out.starts_with("{\"type\": \"call\""), "{out}");
+
+    let target = h.repo.path().join("salida/historial.jsonl");
+    let (code, out) = run_cli(&h, &["history", "export", "--repo", repo, "--output", target.to_str().unwrap()]).await;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Historial exportado a "), "{out}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap().lines().count(), 3);
+    assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
+
+    // Sin --yes se pregunta, y cualquier cosa distinta de «s» cancela.
+    let (code, out) = run_cli_with_input(&h, &["history", "clear", "--repo", repo], &["no"]).await;
+    assert_eq!((code, out.trim()), (0, "Borrado cancelado."));
+    assert_eq!(store.list_records(10).unwrap().turns.len(), 1);
+    let (code, out) = run_cli_with_input(&h, &["history", "clear", "--repo", repo], &["Sí"]).await;
+    assert_eq!((code, out.trim()), (0, "Historial local borrado."));
+    assert!(store.list_records(10).unwrap().turns.is_empty());
+    let (code, _) = run_cli(&h, &["history", "clear", "--repo", repo, "--yes"]).await;
+    assert_eq!(code, 0);
+}
+
+#[tokio::test]
+async fn index_search_and_status_without_an_index_exit_with_one_and_do_not_need_the_mcp() {
+    let h = harness(&[]);
+    let repo = h.repo.path().to_str().unwrap();
+    let (code, out) = run_cli(&h, &["index", "search", "texto", "--repo", repo]).await;
+    assert_eq!(code, 1);
+    assert!(out.contains("No se puede buscar: el índice no existe: ejecuta `asn index build`."), "{out}");
+    let (code, out) = run_cli(&h, &["index", "status", "--repo", repo]).await;
+    assert_eq!(code, 1);
+    assert!(out.contains(".specnative/agent/index.sqlite3: no existe: ejecuta `asn index build`"), "{out}");
+}
+
+fn embedding_reply(vector: &[f32]) -> String {
+    json!({"data": [{"embedding": vector, "index": 0}], "usage": {"prompt_tokens": 6, "total_tokens": 6}}).to_string()
+}
+
+#[tokio::test]
+async fn test_embeddings_requires_a_model_and_a_credential() {
+    let h = harness(&[("SPECNATIVE_AGENT_API_BASE", "http://127.0.0.1:9/v1")]);
+    let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
     assert_eq!(code, 2);
+    assert!(out.contains("Falló la validación de embeddings: Falta la credencial del endpoint de embeddings."), "{out}");
+    let h = harness(&[("OPENAI_API_KEY", "k-123456789"), ("SPECNATIVE_AGENT_API_BASE", "http://127.0.0.1:9/v1")]);
+    let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
+    assert_eq!(code, 2);
+    assert!(out.contains("Configura [agent].embedding_model"), "{out}");
+}
+
+#[tokio::test]
+async fn test_embeddings_validates_the_endpoint_and_marks_the_profile_as_tested() {
+    use asn::history_store::HistoryStore;
+
+    let (base, log) = serve(vec![(200, embedding_reply(&[0.5, 0.25, 1.0]))]).await;
+    let h = harness(&[
+        ("SPECNATIVE_AGENT_EMBEDDING_MODEL", "embed-x"),
+        ("SPECNATIVE_AGENT_API_BASE", &base),
+        ("OPENAI_API_KEY", "tok-EMB-SECRET-123456"),
+    ]);
+    let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Embeddings validados: modelo `embed-x`, endpoint http://127.0.0.1:"), "{out}");
+    assert!(out.contains("dimensión 3"), "{out}");
+    assert!(!out.contains("tok-EMB-SECRET"), "el token no se muestra: {out}");
+
+    let request = log.lock().unwrap()[0].clone();
+    assert!(request.request_line.starts_with("POST /v1/embeddings"), "{}", request.request_line);
+    assert!(request.headers.to_lowercase().contains("authorization: bearer tok-emb-secret-123456"), "{}", request.headers);
+    let body: serde_json::Value = serde_json::from_str(&request.body).unwrap();
+    assert_eq!(body["model"], "embed-x");
+
+    // El perfil queda anotado en la memoria, con la misma URL base.
+    let store = HistoryStore::open(&memory_path(&h)).unwrap();
+    assert!(store.embedding_profile_was_tested("embed-x", Some(&base)));
+    assert!(!store.embedding_profile_was_tested("embed-x", Some("http://otra/v1")));
+}
+
+#[tokio::test]
+async fn test_embeddings_reports_http_failures_without_leaking_the_token() {
+    let (base, _log) = serve(vec![(401, r#"{"error":{"message":"bad key tok-EMB-SECRET-123456"}}"#.into())]).await;
+    let h = harness(&[
+        ("SPECNATIVE_AGENT_EMBEDDING_MODEL", "embed-x"),
+        ("SPECNATIVE_AGENT_API_BASE", &base),
+        ("OPENAI_API_KEY", "tok-EMB-SECRET-123456"),
+    ]);
+    let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
+    assert_eq!(code, 2);
+    assert!(out.contains("Falló la validación del endpoint de embeddings: HTTP 401"), "{out}");
+    assert!(!out.contains("tok-EMB-SECRET"), "{out}");
 }
 
 #[tokio::test]

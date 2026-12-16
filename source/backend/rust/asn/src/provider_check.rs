@@ -61,12 +61,12 @@ pub fn parse_url(value: &str) -> Option<Url> {
     Url::parse(value.trim()).ok().filter(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
 }
 
-fn parse_base(api_base: Option<&str>) -> Result<Url, ProviderCheckError> {
+pub(crate) fn parse_base(api_base: Option<&str>) -> Result<Url, ProviderCheckError> {
     let base = api_base.map(str::trim).filter(|b| !b.is_empty()).unwrap_or(DEFAULT_BASE);
     parse_url(base).ok_or_else(|| ProviderCheckError("La URL base debe ser una dirección HTTP o HTTPS válida.".into()))
 }
 
-fn with_path(mut url: Url, path: String) -> Url {
+pub(crate) fn with_path(mut url: Url, path: String) -> Url {
     url.set_path(&path);
     url
 }
@@ -76,6 +76,16 @@ pub fn chat_completions_url(api_base: Option<&str>) -> Result<Url, ProviderCheck
     let mut path = url.path().trim_end_matches('/').to_owned();
     if !path.ends_with("/chat/completions") {
         path.push_str("/chat/completions");
+    }
+    Ok(with_path(url, path))
+}
+
+/// `<base>/embeddings`; `DEFAULT_BASE` si no se indica ninguna.
+pub fn embeddings_url(api_base: Option<&str>) -> Result<Url, ProviderCheckError> {
+    let url = parse_base(api_base)?;
+    let mut path = url.path().trim_end_matches('/').to_owned();
+    if !path.ends_with("/embeddings") {
+        path.push_str("/embeddings");
     }
     Ok(with_path(url, path))
 }
@@ -117,7 +127,7 @@ pub fn mask_token(token: &str) -> String {
     format!("{head}…{tail}")
 }
 
-fn redact(value: &str, token: &str) -> String {
+pub(crate) fn redact(value: &str, token: &str) -> String {
     if token.is_empty() { value.to_owned() } else { value.replace(token, "[REDACTADO]") }
 }
 
@@ -186,7 +196,7 @@ pub fn prepare_request(
     Ok(ProviderRequest { url, body, summary })
 }
 
-fn client() -> Result<reqwest::Client, ProviderCheckError> {
+pub(crate) fn client() -> Result<reqwest::Client, ProviderCheckError> {
     reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(TOTAL_TIMEOUT)
@@ -197,7 +207,7 @@ fn client() -> Result<reqwest::Client, ProviderCheckError> {
 }
 
 /// Estado y cuerpo; los errores de transporte se limpian de cualquier rastro del token.
-async fn send(request: reqwest::RequestBuilder, token: &str, context: &str) -> Result<(u16, String), ProviderCheckError> {
+pub(crate) async fn send(request: reqwest::RequestBuilder, token: &str, context: &str) -> Result<(u16, String), ProviderCheckError> {
     let response = request
         .send()
         .await
@@ -210,7 +220,7 @@ async fn send(request: reqwest::RequestBuilder, token: &str, context: &str) -> R
     Ok((status, text))
 }
 
-fn http_error(status: u16, body: &str, token: &str) -> ProviderCheckError {
+pub(crate) fn http_error(status: u16, body: &str, token: &str) -> ProviderCheckError {
     let payload: Option<Value> = serde_json::from_str(body).ok();
     let message = match payload.as_ref().and_then(|p| p.get("error")) {
         Some(Value::Object(error)) => error.get("message").and_then(Value::as_str).unwrap_or_default().to_owned(),

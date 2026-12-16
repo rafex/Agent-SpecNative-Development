@@ -205,7 +205,8 @@ si son necesarias."
             initiative,
             &config.question_mode,
             config.max_steps,
-        );
+        )
+        .with_call_history(history.clone());
         Ok(Self {
             session_id: session_id.unwrap_or_else(|| Uuid::new_v4().simple().to_string()),
             config,
