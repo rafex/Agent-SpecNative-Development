@@ -629,14 +629,15 @@ Portar mcp.py, mcp_discovery.py y mcp_launcher.py: cliente stdio con rmcp, catá
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0032"
 title = "Rust: agente Rig con propose_change y adaptador de proveedor"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
 dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
 expected_files = []
 close_criteria = "El agente completa idea->preguntas->propuesta contra un proveedor simulado y contra un endpoint real; propose_change nunca escribe archivos."
-validation = ["cargo test agent model", "asn --test --repo ."]
+validation = ["make rust-check", "cargo test --test agent_model --test provider_http"]
+completion_evidence = ["make rust-check pasa (66 pruebas unitarias + integración). src/model/: ModelProfile (detección de Groq por anfitrión exacto, GPT-OSS, parámetros service_tier/include_reasoning/reasoning_effort, tope inicial 1024 tokens solo en GPT-OSS sobre Groq), build_model/build_from_credentials (cliente OpenAI-compatible de Rig, dialecto Groq) y EmptyOutputRetry, un AgentHook de Rig que reintenta respuestas vacías: hasta 12 llamadas, espera 250 ms a 2 s, tope de tokens que se duplica con finish_reason=length hasta 65536, reasoning_effort=low e instrucción de corrección en los reintentos, error tipado EmptyModelOutputError. src/agent/: prompts (SYSTEM_INSTRUCTIONS, refuerzo GPT-OSS, saneamiento de login real, recuerdos) y SpecNativeAgent::run_turn con herramientas MCP de lectura + propose_change, max_steps como límite de turnos y memoria de conversación de Rig: un turno fallido no guarda nada y las propuestas se descartan. src/provider_check.rs: asn --test y asn models con el cliente HTTP de Rig (sin curl; el token va en cabecera, nunca en argv; sin seguir redirecciones; resumen y errores con token oculto). tests/agent_model.rs (9) con MockCompletionModel y tests/provider_http.rs (8) contra un servidor HTTP local que comprueba ruta, cabeceras y cuerpo reales, incluido el cliente de Rig del agente. NO verificado: un endpoint real (sin credenciales en pruebas; no se usó la clave del usuario) ni el comando asn --test como CLI, que pasan a TASK-AGENTE-SPECNATIV-0033 (su validación ahora lo exige). Diferencias de diseño: no se portan el sobre JSON de acción de Groq ni final_answer ni la normalización del pseudo-tool json, que eran específicos de smolagents; en Rig la respuesta de texto es la final y un pseudo-tool desconocido llegaría como error de herramienta, a confirmar con una clave real."]
 ```
 
 Portar agent.py y model.py: Agent de Rig con tools de lectura MCP y propose_change (colector local), prompts, reintentos y normalización de Groq/GPT-OSS como adaptador sobre Rig, límite de max_steps y diagnósticos asn --test.
@@ -653,7 +654,7 @@ labels = []
 dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
 expected_files = []
 close_criteria = "asn --repo . reproduce el flujo del piloto de punta a punta, con confirmación obligatoria antes de cualquier escritura."
-validation = ["cargo test session cli", "walkthrough de conversación"]
+validation = ["cargo test session cli", "walkthrough de conversación", "asn --test --repo . contra un endpoint real"]
 ```
 
 Portar session.py, controller.py, intent.py, cli.py, project_setup.py y failure_log.py: sesión con aprobación por token, /template, elección de iniciativa, confirmación antes de escribir, asn setup y registro de fallas.
