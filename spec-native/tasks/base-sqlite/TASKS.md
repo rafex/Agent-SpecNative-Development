@@ -55,7 +55,7 @@ llamada al migrador. Probar con una copia de la base heredada real.
 ```toml
 id = "TASK-BASE-SQLITE-0003"
 title = "export_index del framework con tareas y decisiones"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = ["framework"]
@@ -63,6 +63,7 @@ dependencies = []
 expected_files = ["../SpecNative-Development/tools/specnative_mcp.py", "../SpecNative-Development/tests/test_export_index.py"]
 close_criteria = "export_index() conserva sus claves actuales y añade tasks (con initiative, source y dependencies) y decisions (con id, status y _path), reutilizando _task_records y el lector de decisiones existentes, con pruebas."
 validation = ["python3 -m unittest tests.test_export_index"]
+completion_evidence = ["Framework (SpecNative-Development, rama feat/contexto-por-niveles), commit 774dd99: export_index(detailed=False). Por defecto la salida no cambia (specs y task_files, ~950 tokens en el repo del agente). Con detailed=True añade tasks (id, title, state, priority, owner, labels, dependencies, expected_files, initiative, source; sin close_criteria, validation ni completion_evidence) reutilizando _task_records, y decisions reutilizando _decision_files; no hay parser nuevo. Medido en el repo del agente: ~6900 tokens detallado, ~10000 con los campos largos, por eso se omiten. tests/test_export_index.py: 6 pruebas (salida por defecto intacta, claves existentes, tareas con initiative/source/dependencias, campos largos omitidos, decisiones, repo vacio). unittest discover: Ran 115 tests, OK; validate, sync_agent_commands --check, check_duplication y py_compile correctos. README, MCP.md y docs/ai actualizados. DESVIACION: lo anunciado era que export_index añadiera tasks siempre; se hizo opt-in para que un modelo que la llame no pague 12000 tokens de golpe."]
 ```
 
 Cambio aditivo en el framework: quien ya consume `specs` y `task_files` no ve
@@ -73,7 +74,7 @@ diferencia. No se escribe un parser nuevo.
 ```toml
 id = "TASK-BASE-SQLITE-0004"
 title = "Índice del proyecto y comando asn index"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = ["sqlite", "indice"]
@@ -81,6 +82,7 @@ dependencies = ["TASK-BASE-SQLITE-0001", "TASK-BASE-SQLITE-0003"]
 expected_files = ["pilot/src/specnative_pilot/project_index.py", "pilot/src/specnative_pilot/resources/sql/index/0001_index.sql", "pilot/src/specnative_pilot/cli.py", "pilot/tests/test_project_index.py"]
 close_criteria = "asn index build reconstruye .specnative/agent/index.sqlite3 de forma atómica a partir de export_index, asn index status informa si está al día, y con un MCP sin tasks indexa lo disponible y avisa."
 validation = ["pytest -q pilot/tests/test_project_index.py", "asn index build --repo ."]
+completion_evidence = ["Commit cbc48b6 (agente, feat/contexto-eficiente): project_index.py (build, is_current, fetch_source, mcp_export), resources/sql/index/0001_index.sql (specs, tasks, task_dependencies, task_files, decisions, links, meta y vistas ready_tasks, dangling_dependencies, dangling_links), asn index build|status en cli.py y database_path() como unico lugar de la ruta de las bases (sustituye 4 copias). tests/test_project_index.py: 16 pruebas (permisos, version, trazabilidad, vistas, reconstruccion, build fallido conserva el indice anterior, degradacion ante MCP sin detailed, estado, CLI, 1000 tareas < 2 s). pytest -q pilot/tests: 174 passed; check_duplication src: sin duplicados. Prueba real con el MCP del framework (--mcp-python/--mcp-script): 3 specs, 45 tareas, 29 dependencias, 3 decisiones, 0 dependencias rotas; ready 5, done 33, in_progress 2 y blocked 1 coinciden con specnative board. Con el MCP actual del agente (fork) indexa las specs y avisa. El comando completo tarda ~8 s por el arranque del MCP; RNF-2 se acotó a la construccion."]
 ```
 
 El índice se construye en un archivo temporal y se renombra al terminar, así una

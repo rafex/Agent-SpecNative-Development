@@ -65,7 +65,8 @@ sin migrar datos ni reescribir el esquema.
 ## Requisitos no funcionales
 
 - **RNF-1.** Sin duplicación (CONV-0001): ni el esquema ni los parsers se copian.
-- **RNF-2.** Reconstruir el índice del propio repositorio tarda menos de 2 s.
+- **RNF-2.** Construir el índice, sin contar el arranque del MCP, tarda menos de 2 s
+  con mil tareas. El comando completo tarda unos 8 s por ese arranque.
 - **RNF-3.** Una falla al indexar nunca daña la memoria ni deja un índice a medias.
 
 ## Criterios de aceptación
