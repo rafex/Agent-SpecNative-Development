@@ -206,6 +206,10 @@ Ambas bases guardan su esquema en archivos `.sql` numerados bajo
 `resources/sql/<base>/` y su versión en `PRAGMA user_version`; el agente en
 Python los aplica con `database.migrate()`.
 
+La ubicación, el algoritmo de migración y el esquema exacto están en el
+[Contrato de las bases SQLite](sqlite-contract.md), pensado para quien
+implemente el agente en Rust.
+
 ## Comandos de historial
 
 ```bash

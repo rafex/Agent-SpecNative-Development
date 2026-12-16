@@ -108,3 +108,37 @@ def migrate(connection: sqlite3.Connection, directory: Path) -> int:
 def database_path(repo: Path, name: str) -> Path:
     """Where the database called *name* lives inside *repo*: ``.specnative/agent/<name>.sqlite3``."""
     return repo / ".specnative" / "agent" / f"{name}.sqlite3"
+
+
+def describe_schema(directory: Path) -> str:
+    """Deterministic listing of the schema the migrations in *directory* produce.
+
+    It is what ``docs/sqlite-contract.md`` publishes, so another implementation of
+    the agent can compare its own result against it, and a test keeps the two equal.
+    """
+    connection = sqlite3.connect(":memory:")
+    try:
+        version = migrate(connection, directory)
+        lines = [f"user_version = {version}"]
+        objects = connection.execute(
+            "SELECT type, name, tbl_name FROM sqlite_master "
+            "WHERE type IN ('table', 'view', 'index') AND name NOT LIKE 'sqlite_%' "
+            "ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'view' THEN 1 ELSE 2 END, name"
+        ).fetchall()
+        for kind, name, table in objects:
+            if kind == "table":
+                lines.append(f"table {name}")
+                for _, column, declared, notnull, default, primary_key in connection.execute(f'PRAGMA table_info("{name}")'):
+                    flags = (" NOT NULL" if notnull else "") + (f" DEFAULT {default}" if default is not None else "")
+                    lines.append(f"  {column} {declared}{flags}{' PRIMARY KEY' if primary_key else ''}")
+                for _, index, unique, origin, _ in connection.execute(f'PRAGMA index_list("{name}")'):
+                    if unique and origin == "u":
+                        columns = ", ".join(row[2] for row in connection.execute(f'PRAGMA index_info("{index}")'))
+                        lines.append(f"  UNIQUE ({columns})")
+            elif kind == "view":
+                lines.append(f"view {name}")
+            else:
+                lines.append(f"index {name} ON {table}")
+        return "\n".join(lines)
+    finally:
+        connection.close()
