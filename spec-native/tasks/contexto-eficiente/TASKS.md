@@ -171,18 +171,58 @@ Requiere autorización explícita del usuario: crea una release pública del fra
 
 ### TASK-CONTEXTO-EFICIEN-0009 - Guarda automática contra duplicación de código
 
+> **Update 2026-12-16T00:36:34Z:** Criterio ajustado: el repo del agente no tiene CI (no existe .github/workflows), asi que la parte del agente pasa a TASK-0010 y depende del release.
+
+> **Update 2026-12-16T00:34:50Z:** Guarda de CONV-0001: tools/check_duplication.py en el framework, comparacion por AST de funciones de >= N lineas.
+
 ```toml
 id = "TASK-CONTEXTO-EFICIEN-0009"
 title = "Guarda automática contra duplicación de código"
-state = "todo"
+state = "done"
 priority = "p2"
 owner = "rafex"
 labels = []
 dependencies = ["TASK-CONTEXTO-EFICIEN-0007"]
 expected_files = []
-close_criteria = "El comando detecta las copias del fork de TASK-0004 antes de eliminarlo y no reporta falsos positivos sobre las excepciones declaradas; corre en CI."
+close_criteria = "El comando detecta las copias del fork de TASK-0004 antes de eliminarlo, no reporta falsos positivos sobre las excepciones declaradas y corre en el CI del framework; la integracion en el repo del agente (que no tiene CI) es la TASK-CONTEXTO-EFICIEN-0010."
 validation = ["python3 tools/check_duplication.py", "python3 -m unittest discover -s tests"]
+completion_evidence = ["Framework: tools/check_duplication.py (AST, sin dependencias) y tests/test_check_duplication.py con 17 pruebas; unittest discover: Ran 99 tests, OK. Contra una copia del MCP detecta 54 funciones duplicadas (la mayor, 291 lineas: read_template); contra el fork real del agente tambien 54; sobre tools/ e install.py del framework y sobre pilot/src del agente por separado: sin duplicados. Marcador `# dup-ok: <motivo>` exige motivo; las constantes repetidas no se marcan. Integrado en .github/workflows/ci.yml y release.yml, que ademas lo publica como asset. README documentado. Commit 44866c0 en la rama feat/contexto-por-niveles."]
 ```
 
 Automatizar CONV-0001: un comando que falle cuando dos funciones con cuerpo idéntico (comparadas por AST) existan en módulos o repositorios distintos, salvo las excepciones declaradas con su prueba de sincronía. Debe correr en el CI del framework y del agente. Reutilizar tools/measure_context.py y la comparación por AST usada en el inventario de TASK-0004 en lugar de escribir otra.
+
+### TASK-CONTEXTO-EFICIEN-0010 - Integrar la guarda de duplicación en el repo del agente
+
+```toml
+id = "TASK-CONTEXTO-EFICIEN-0010"
+title = "Integrar la guarda de duplicación en el repo del agente"
+state = "todo"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-CONTEXTO-EFICIEN-0008", "TASK-CONTEXTO-EFICIEN-0009"]
+expected_files = []
+close_criteria = "make check ejecuta check_duplication.py sobre pilot/src con el asset fijado y verificado, y falla si se introduce una función duplicada."
+validation = ["make check"]
+```
+
+El repo del agente no tiene CI; su puerta de calidad es make check. Obtener tools/check_duplication.py como asset del release fijado por tag y SHA-256 (el mismo mecanismo que la copia incluida del MCP, TASK-CONTEXTO-EFICIEN-0004) y ejecutarlo sobre pilot/src en make check. No copiar el archivo (CONV-0001).
+
+### TASK-CONTEXTO-EFICIEN-0011 - Regla CONV-0001 en el template y correcciones del generador de índices
+
+```toml
+id = "TASK-CONTEXTO-EFICIEN-0011"
+title = "Regla CONV-0001 en el template y correcciones del generador de índices"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-CONTEXTO-EFICIEN-0007"]
+expected_files = []
+close_criteria = "El template entrega CONV-0001 con una sola tabla de índice, el instalador la incluye y los nombres de archivo transliteran acentos y cortan por palabra completa; la suite del framework pasa."
+validation = ["python3 -m unittest discover -s tests"]
+completion_evidence = ["Framework, rama feat/contexto-por-niveles: commits b615907 (slug sin acentos rotos), 0027cfb (una sola tabla de indice y corte por palabra completa) y bdb5273 (CONV-0001 en el template, ruta en install.py). Template: spec-native/conventions/CONV-0001-no-duplicar-codigo-reutilizar-o-crear-el.md con una sola tabla en CONVENTIONS.md. tests/test_artifact_slug.py, test_context_index.py (usa los documentos reales del template) y test_template_conventions.py: unittest discover Ran 99 tests, OK; validate del template y sync_agent_commands --check correctos. Repo del agente: commit 233b5f1 corrige su CONVENTIONS.md duplicado y renombra CONV-0001 y DEC-0002 con el slug correcto."]
+```
+
+Entregar CONV-0001 (no duplicar código) como artefacto real del template, con su fila de índice y su ruta en el instalador. Al generarla aparecieron dos defectos del generador del MCP, corregidos en su origen: el índice añadía una segunda tabla en cada refresco cuando hay texto entre el encabezado y la tabla (afectaba a DECISIONS, ARCHITECTURE y CONVENTIONS de todo proyecto nuevo), y los nombres de archivo perdían los acentos y se cortaban a media palabra.
 
