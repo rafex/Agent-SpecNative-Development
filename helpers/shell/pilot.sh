@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/logs.sh"
+source "$SCRIPT_DIR/lib/man.sh"
 
 goal=""
 workspace="$(pwd)"
@@ -39,16 +40,6 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
-
-show_man() {
-    local target="$1"
-    local manual="docs/man_${target}.md"
-    if [[ ! -f "$manual" ]]; then
-        echo "No existe el manual esperado: $manual" >&2
-        exit 1
-    fi
-    cat "$manual"
-}
 
 if [[ -n "$man_target" ]]; then
     show_man "$man_target"
