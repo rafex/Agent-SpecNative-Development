@@ -15,7 +15,7 @@ state = "todo"
 ```toml
 id = "TASK-BUSQUEDA-SEMANT-0001"
 title = "Primitivas vectoriales compartidas"
-state = "todo"
+state = "done"
 priority = "p0"
 owner = "rafex"
 labels = ["sqlite-vec", "refactor"]
@@ -23,6 +23,7 @@ dependencies = []
 expected_files = ["pilot/src/specnative_pilot/vectors.py", "pilot/src/specnative_pilot/history.py", "pilot/tests/test_vectors.py"]
 close_criteria = "vectors.py contiene huella de perfil, nombre de tabla, serialización, existencia de tabla, carga de la extensión, creación de tabla vec0 y consulta KNN; history.py las usa y ya no las define; las pruebas de historial existentes pasan sin cambios y check_duplication no encuentra duplicados."
 validation = ["pytest -q pilot/tests", "python3 ../SpecNative-Development/tools/check_duplication.py pilot/src"]
+completion_evidence = ["Commit 9b82227 (agente): vectors.py con profile_fingerprint, table_name, serialize, table_exists, import_sqlite_vec, load_extension, create_table y nearest; history.py las usa (alias para _table_exists y embedding_profile_fingerprint) y se quitaron sus imports re y struct. tests/test_vectors.py: 10 pruebas, incluida una que fija la huella con el valor calculado de forma independiente a partir de la formula original en git (2ecbb4a24a9b9fb51d0c) porque ya existen tablas con ese nombre, y otra que impide volver a definir las primitivas en history.py. pytest -q pilot/tests: 190 passed, las de historial sin modificar; check_duplication src: sin duplicados. El worker de reindexado se dejo en history.py a proposito."]
 ```
 
 Extraer sólo las primitivas, no el worker de reindexado: está atado a `turns` y
