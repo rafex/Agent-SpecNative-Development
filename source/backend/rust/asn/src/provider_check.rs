@@ -134,6 +134,7 @@ fn require_token(credentials: &ResolvedCredentials, command: &str) -> Result<Str
 pub fn prepare_request(
     credentials: &ResolvedCredentials,
     reasoning_effort: Option<&str>,
+    enable_thinking: Option<bool>,
 ) -> Result<ProviderRequest, ProviderCheckError> {
     let url = chat_completions_url(credentials.api_base.as_deref())?;
     let mut payload = json!({
@@ -166,7 +167,8 @@ pub fn prepare_request(
         credentials.api_base.clone(),
         reasoning_effort.map(str::to_owned),
         None,
-    );
+    )
+    .with_enable_thinking(enable_thinking);
     if let (Some(Value::Object(extra)), Some(object)) = (profile.additional_params(), payload.as_object_mut()) {
         object.extend(extra);
     }
@@ -225,13 +227,14 @@ fn http_error(status: u16, body: &str, token: &str) -> ProviderCheckError {
 pub async fn check_provider(
     credentials: &ResolvedCredentials,
     reasoning_effort: Option<&str>,
+    enable_thinking: Option<bool>,
     on_request: Option<&dyn Fn(&str)>,
 ) -> Result<ProviderTestResult, ProviderCheckError> {
     let token = require_token(credentials, "asn --test")?;
     if credentials.model.trim().is_empty() {
         return fail("Falta el nombre del modelo; configura credenciales antes de ejecutar `asn --test`.");
     }
-    let request = prepare_request(credentials, reasoning_effort)?;
+    let request = prepare_request(credentials, reasoning_effort, enable_thinking)?;
     if let Some(show) = on_request {
         show(&request.summary);
     }
@@ -369,7 +372,7 @@ mod tests {
             api_base: Some("https://api.groq.com/openai/v1".into()),
             api_key: Some("gsk_super-secret-token".into()),
         };
-        let request = prepare_request(&credentials, Some("low")).unwrap();
+        let request = prepare_request(&credentials, Some("low"), None).unwrap();
         assert!(!request.summary.contains("gsk_super-secret-token"));
         assert!(request.summary.contains("gsk_…oken"));
         let body: Value = serde_json::from_str(&request.body).unwrap();
@@ -378,5 +381,18 @@ mod tests {
         assert_eq!(body["reasoning_effort"], "low");
         assert_eq!(body["tool_choice"], "required");
         assert_eq!(body["max_completion_tokens"], 1024);
+        assert!(body.get("chat_template_kwargs").is_none(), "sin configurar no se envía nada");
+    }
+
+    #[test]
+    fn enable_thinking_travels_in_the_diagnostic_body() {
+        let credentials = ResolvedCredentials {
+            model: "qwen".into(),
+            api_base: Some("http://127.0.0.1:8080/v1".into()),
+            api_key: Some("local".into()),
+        };
+        let request = prepare_request(&credentials, None, Some(false)).unwrap();
+        let body: Value = serde_json::from_str(&request.body).unwrap();
+        assert_eq!(body["chat_template_kwargs"], serde_json::json!({"enable_thinking": false}));
     }
 }

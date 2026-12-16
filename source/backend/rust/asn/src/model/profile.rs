@@ -15,6 +15,9 @@ pub struct ModelProfile {
     pub api_base: Option<String>,
     pub reasoning_effort: Option<String>,
     pub service_tier: Option<ServiceTier>,
+    /// `Some` envía `chat_template_kwargs.enable_thinking`; los servidores locales (llama.cpp)
+    /// lo necesitan para que un modelo con razonamiento responda dentro del tope de tokens.
+    pub enable_thinking: Option<bool>,
 }
 
 /// Anfitrión de una URL, en minúsculas; vacío si no se puede leer.
@@ -35,7 +38,12 @@ impl ModelProfile {
         reasoning_effort: Option<String>,
         service_tier: Option<ServiceTier>,
     ) -> Self {
-        Self { model, api_base, reasoning_effort, service_tier }
+        Self { model, api_base, reasoning_effort, service_tier, enable_thinking: None }
+    }
+
+    pub fn with_enable_thinking(mut self, enable_thinking: Option<bool>) -> Self {
+        self.enable_thinking = enable_thinking;
+        self
     }
 
     pub fn is_groq(&self) -> bool {
@@ -74,6 +82,9 @@ impl ModelProfile {
                 params.insert("include_reasoning".into(), json!(false));
             }
         }
+        if let Some(enabled) = self.enable_thinking {
+            params.insert("chat_template_kwargs".into(), json!({"enable_thinking": enabled}));
+        }
         (!params.is_empty()).then_some(Value::Object(params))
     }
 }
@@ -111,6 +122,16 @@ mod tests {
             json!({"reasoning_effort": "low", "service_tier": "auto", "include_reasoning": false})
         );
         assert_eq!(p.initial_max_tokens(), Some(1024));
+    }
+
+    #[test]
+    fn enable_thinking_is_sent_as_chat_template_kwargs_only_when_set() {
+        let base = profile("qwen", Some("http://127.0.0.1:8080/v1"), None, None);
+        assert_eq!(base.additional_params(), None);
+        let off = base.clone().with_enable_thinking(Some(false));
+        assert_eq!(off.additional_params().unwrap(), json!({"chat_template_kwargs": {"enable_thinking": false}}));
+        let on = base.with_enable_thinking(Some(true));
+        assert_eq!(on.additional_params().unwrap(), json!({"chat_template_kwargs": {"enable_thinking": true}}));
     }
 
     #[test]

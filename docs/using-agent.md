@@ -82,6 +82,14 @@ Consulta la documentación de [Structured Outputs](https://console.groq.com/docs
 [Prompt Caching](https://console.groq.com/docs/prompt-caching), [Tool Use](https://console.groq.com/docs/tool-use/overview)
 y [Service Tiers](https://console.groq.com/docs/service-tiers).
 
+Con un servidor local (por ejemplo `llama.cpp` en `http://127.0.0.1:8080/v1`) y un
+modelo con razonamiento, `[agent].enable_thinking = false` (o
+`SPECNATIVE_AGENT_ENABLE_THINKING=false`) añade
+`chat_template_kwargs: {"enable_thinking": false}` a cada petición, tanto del
+agente como de `asn --test`, para que responda dentro del límite de tokens. Sin
+definir no se envía nada. Esta opción sólo existe en el `asn` de Rust
+(`source/backend/rust/asn/`); el piloto de Python la ignora.
+
 Cada sesión escribe un eval JSONL bajo una carpeta privada del directorio
 temporal del sistema. La CLI muestra la ruta al iniciar; `agent_session_start`
 la devuelve como `eval_log`. El eval contiene el request completo enviado al

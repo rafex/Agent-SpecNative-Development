@@ -107,6 +107,8 @@ pub struct Config {
     pub embedding_api_base: Option<String>,
     pub embedding_api_key_env: Option<String>,
     pub service_tier: Option<ServiceTier>,
+    /// `[agent].enable_thinking`: sin definir no se envía nada al proveedor.
+    pub enable_thinking: Option<bool>,
 }
 
 /// Parámetros de la línea de comandos que prevalecen sobre los archivos.
@@ -176,6 +178,26 @@ fn text_setting(
         Some(value) if !is_truthy(value) => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.clone())),
         Some(_) => Err(invalid(format!("[agent].{key} debe ser texto"))),
+    }
+}
+
+/// Booleano opcional: la variable de entorno (si no está vacía) o el valor TOML. Un valor que no
+/// se entiende es un error, para no confundir «no definido» con «desactivado».
+fn optional_bool(env: &Env, variable: &str, agent: &Table, key: &str) -> Result<Option<bool>, ConfigError> {
+    let parse = |text: &str| match text.trim().to_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err(invalid(format!("{key} debe ser true o false"))),
+    };
+    if let Some(value) = env.get(variable) {
+        return parse(value).map(Some);
+    }
+    match agent.get(key) {
+        None => Ok(None),
+        Some(Value::Boolean(flag)) => Ok(Some(*flag)),
+        Some(Value::String(text)) if text.trim().is_empty() => Ok(None),
+        Some(Value::String(text)) => parse(text).map(Some),
+        Some(_) => Err(invalid(format!("[agent].{key} debe ser booleano"))),
     }
 }
 
@@ -275,6 +297,8 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
         .map(|tier| ServiceTier::parse(&tier.to_lowercase()))
         .transpose()?;
 
+    let enable_thinking = optional_bool(env, "SPECNATIVE_AGENT_ENABLE_THINKING", &agent, "enable_thinking")?;
+
     let model = match env.get_raw("SPECNATIVE_AGENT_MODEL") {
         Some(value) => value.to_string(),
         None => match agent.get("model") {
@@ -334,6 +358,7 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
         embedding_api_base,
         embedding_api_key_env,
         service_tier,
+        enable_thinking,
     })
 }
 
@@ -446,6 +471,18 @@ mod tests {
         let config = load(tmp.path(), text, &overridden).unwrap();
         assert_eq!(config.embedding_model.as_deref(), Some("env-embed"));
         assert_eq!(config.service_tier, Some(ServiceTier::Performance));
+    }
+
+    #[test]
+    fn enable_thinking_is_unset_by_default_and_reads_toml_and_env() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(load(tmp.path(), "[agent]\n", &env(tmp.path())).unwrap().enable_thinking, None);
+        let off = load(tmp.path(), "[agent]\nenable_thinking = false\n", &env(tmp.path())).unwrap();
+        assert_eq!(off.enable_thinking, Some(false));
+        let from_env = env(tmp.path()).set("SPECNATIVE_AGENT_ENABLE_THINKING", "true");
+        assert_eq!(load(tmp.path(), "[agent]\nenable_thinking = false\n", &from_env).unwrap().enable_thinking, Some(true));
+        let error = load(tmp.path(), "[agent]\nenable_thinking = \"quizás\"\n", &env(tmp.path())).unwrap_err();
+        assert!(error.to_string().contains("enable_thinking"));
     }
 
     #[test]

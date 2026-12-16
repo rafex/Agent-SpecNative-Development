@@ -378,10 +378,10 @@ fn run_setup<T: Terminal>(cli: &Cli, clients: ClientArg, ctx: &Context, term: &m
 async fn run_test<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
     let effort = effective_reasoning_effort(config, Some(&credentials.model));
     // El resumen se muestra antes de enviar, para que se vea qué se manda mientras se espera.
-    if let Ok(request) = prepare_request(credentials, effort.as_deref()) {
+    if let Ok(request) = prepare_request(credentials, effort.as_deref(), config.enable_thinking) {
         term.say(&request.summary);
     }
-    match check_provider(credentials, effort.as_deref(), None).await {
+    match check_provider(credentials, effort.as_deref(), config.enable_thinking, None).await {
         Ok(result) => {
             term.say(&format!(
                 "Proveedor validado: modelo `{}`, HTTP {}, respuesta: {}",

@@ -47,7 +47,8 @@ pub fn build_from_credentials(config: &Config, credentials: &ResolvedCredentials
         credentials.api_base.clone(),
         effort,
         config.service_tier,
-    );
+    )
+    .with_enable_thinking(config.enable_thinking);
     let mut provider = OpenAIConfig::new(api_key);
     if profile.is_groq() {
         provider = provider.with_dialect(&GROQ);

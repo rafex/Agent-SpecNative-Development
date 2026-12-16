@@ -53,6 +53,18 @@ async fn a_generic_endpoint_sends_no_token_cap_or_groq_params() {
 }
 
 #[tokio::test]
+async fn enable_thinking_reaches_every_agent_request_as_chat_template_kwargs() {
+    let model = MockCompletionModel::text("hola");
+    let profile = generic().with_enable_thinking(Some(false));
+    agent(&model, profile).run_turn("hola", "ctx", &[]).await.unwrap();
+    let request = &model.requests()[0];
+    assert_eq!(
+        request.additional_params.as_ref().unwrap(),
+        &json!({"chat_template_kwargs": {"enable_thinking": false}})
+    );
+}
+
+#[tokio::test]
 async fn empty_responses_are_retried_with_low_reasoning_and_a_grown_cap() {
     let model = MockCompletionModel::from_turns([
         empty(FinishReason::Length),
