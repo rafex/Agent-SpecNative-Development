@@ -9,7 +9,7 @@ created_at    = "2026-12-16"
 updated_at    = "2026-12-16"
 replaces      = "none"
 related_tasks = ["TASK-BUSQUEDA-SEMANT-0001", "TASK-BUSQUEDA-SEMANT-0002", "TASK-BUSQUEDA-SEMANT-0003", "TASK-BUSQUEDA-SEMANT-0004", "TASK-BUSQUEDA-SEMANT-0005", "TASK-BUSQUEDA-SEMANT-0006"]
-related_decisions = ["DEC-0004", "DEC-0003"]
+related_decisions = ["DEC-0004", "DEC-0005", "DEC-0003"]
 artifacts     = ["pilot/src/specnative_pilot/vectors.py", "pilot/src/specnative_pilot/history.py", "pilot/src/specnative_pilot/project_index.py", "pilot/src/specnative_pilot/resources/sql/index/", "docs/sqlite-contract.md"]
 validation    = ["pytest -q pilot/tests", "specnative validate"]
 ```
@@ -37,21 +37,24 @@ palabras, ambos dentro del mismo archivo SQLite.
 - **RF-1.** Las primitivas vectoriales compartidas (huella del perfil, nombre de
   tabla, serialización, carga de la extensión, creación de tabla y consulta KNN)
   viven en un solo módulo que usan la memoria y el índice (CONV-0001).
-- **RF-2.** `index.sqlite3` guarda fragmentos de los documentos (uno por sección
-  con encabezado), con su ruta, encabezado, texto y hash del texto, y un índice
-  FTS5 sobre ellos.
+- **RF-2.** `index.sqlite3` guarda cada documento en tres niveles enlazados:
+  el **documento**, sus **títulos** (secciones) y los **párrafos** de cada título.
+  Cada nivel tiene ruta, encabezado, texto, hash del texto y su padre. Un índice
+  FTS5 cubre los párrafos.
 - **RF-3.** `asn index search "<consulta>"` devuelve los fragmentos mejor
   clasificados con ruta y encabezado. Sin embeddings configurados funciona sólo
   con FTS5.
-- **RF-4.** Con un perfil de embeddings probado, los fragmentos se vectorizan en
-  una tabla `vec0` por huella. Los embeddings se guardan en una caché por hash de
-  texto y huella, de modo que reconstruir el índice sólo calcula los fragmentos
-  nuevos o modificados.
-- **RF-5.** Con embeddings, la búsqueda combina FTS5 y KNN (fusión por rango
-  recíproco) y devuelve un solo ranking.
-- **RF-6.** Un conjunto de consultas con la respuesta esperada mide qué tan bien
-  encuentra cada modo, y esa medición decide si los vectores se activan por
-  defecto.
+- **RF-4.** Con un perfil de embeddings probado, los tres niveles se vectorizan en
+  una tabla `vec0` por nivel y huella. Los embeddings se guardan en una caché por
+  hash de texto y huella, de modo que reconstruir el índice sólo calcula los
+  fragmentos nuevos o modificados.
+- **RF-5.** Con embeddings, la búsqueda sigue la estrategia jerárquica de DEC-0005:
+  el documento es la clave, luego se elige el título dentro de los documentos
+  elegidos y por último el párrafo dentro de esos títulos. Devuelve párrafos con
+  su ruta y su título.
+- **RF-6.** Un conjunto de consultas con la respuesta esperada mide FTS5, un
+  fragmento plano por sección y la estrategia jerárquica, y esa medición decide
+  qué se activa por defecto.
 - **RF-7.** El contrato SQLite documenta FTS5, la tabla `vec0`, la caché de
   embeddings y el formato del vector (float32 little-endian).
 
@@ -74,10 +77,14 @@ palabras, ambos dentro del mismo archivo SQLite.
   endpoint recibe 0 peticiones.
 - Given un documento modificado, When se reconstruye, Then sólo se vectorizan sus
   fragmentos cambiados.
+- Given una consulta sobre un tema que sólo trata una sección de un documento,
+  When se busca con embeddings, Then el resultado indica el documento, el título
+  y el párrafo, y los tres existen en el índice enlazados por su padre.
 - Given un endpoint de embeddings caído, When se construye el índice, Then el
   índice queda construido y la búsqueda por palabras funciona, con un aviso.
-- Given el conjunto de evaluación, When se miden FTS5 y el híbrido, Then el
-  informe muestra la tasa de acierto de cada uno y la decisión de activar o no.
+- Given el conjunto de evaluación, When se miden FTS5, el fragmento plano y la
+  estrategia jerárquica, Then el informe muestra la tasa de acierto de cada una y
+  la decisión de activar o no.
 
 ## Fuera de alcance
 

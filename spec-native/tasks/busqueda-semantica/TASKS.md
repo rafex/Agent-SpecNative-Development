@@ -40,12 +40,14 @@ owner = "rafex"
 labels = ["fts5", "indice"]
 dependencies = []
 expected_files = ["pilot/src/specnative_pilot/resources/sql/index/0002_search.sql", "pilot/src/specnative_pilot/project_index.py", "pilot/src/specnative_pilot/chunks.py", "pilot/src/specnative_pilot/cli.py", "pilot/tests/test_chunks.py", "pilot/tests/test_project_search.py"]
-close_criteria = "El índice guarda un fragmento por sección de cada documento con ruta, encabezado, texto y hash; asn index search devuelve los mejores fragmentos por FTS5 sin embeddings; la migración 0002 adopta un índice 0001 existente."
+close_criteria = "El índice guarda cada documento en tres niveles enlazados por padre (documento, título, párrafo) con ruta, encabezado, texto y hash; un índice FTS5 cubre los párrafos; asn index search devuelve párrafos con su título y documento sin embeddings; status detecta un cambio en el texto de un documento; la migración 0002 adopta un índice 0001 existente."
 validation = ["pytest -q pilot/tests/test_chunks.py pilot/tests/test_project_search.py", "asn index search --repo . 'dependencias de tareas'"]
 ```
 
-Los fragmentos se cortan por encabezado Markdown. Las rutas salen del
-`export_index`; sólo se leen los archivos que el MCP declaró.
+Modelo de datos de la estrategia jerárquica (DEC-0005): una tabla `chunks` con
+`level` (`document`, `heading`, `paragraph`) y `parent_id`. Las rutas salen del
+`export_index`; sólo se leen los archivos que el MCP declaró. El hash del índice
+incluye el texto de los documentos, no sólo el export.
 
 ### TASK-BUSQUEDA-SEMANT-0003 - Conjunto de evaluación y línea base de FTS5
 
@@ -69,37 +71,46 @@ escala, los vectores se aplazan y queda registrado por qué.
 
 ```toml
 id = "TASK-BUSQUEDA-SEMANT-0004"
-title = "Vectores en el índice con caché de embeddings"
+title = "Vectores jerárquicos en el índice con caché de embeddings"
 state = "todo"
 priority = "p1"
 owner = "rafex"
 labels = ["sqlite-vec", "indice"]
 dependencies = ["TASK-BUSQUEDA-SEMANT-0001", "TASK-BUSQUEDA-SEMANT-0002"]
 expected_files = ["pilot/src/specnative_pilot/resources/sql/index/0003_embeddings.sql", "pilot/src/specnative_pilot/project_index.py", "pilot/src/specnative_pilot/project_search.py", "pilot/tests/test_project_vectors.py"]
-close_criteria = "Con un perfil de embeddings probado, build vectoriza los fragmentos en una tabla vec0 por huella usando una caché por hash y huella; reconstruir sin cambios hace 0 peticiones; un documento modificado vectoriza sólo sus fragmentos; un endpoint caído deja el índice construido con aviso; search fusiona FTS5 y KNN."
+close_criteria = "Con un perfil de embeddings probado, build vectoriza documento, títulos y párrafos en una tabla vec0 por nivel y huella usando una caché por hash y huella; reconstruir sin cambios hace 0 peticiones; un documento modificado vectoriza sólo sus fragmentos cambiados; un endpoint caído deja el índice construido con aviso; search recorre documento, título y párrafo y devuelve párrafos con su título y documento."
 validation = ["pytest -q pilot/tests/test_project_vectors.py"]
 ```
 
 La caché es una tabla normal (`embeddings`: hash, huella, vector) que sobrevive a
-la reconstrucción atómica; la tabla `vec0` se rellena desde ella.
+la reconstrucción atómica; las tablas `vec0` se rellenan desde ella.
+
+Recorrido de DEC-0005: KNN sobre los documentos, luego KNN sobre los títulos de
+los documentos elegidos y luego sobre los párrafos de esos títulos. Antes de
+fijar cómo se restringe cada paso (filtro de `vec0` o filtrado posterior por
+padre), se prueba cuál admite la versión instalada de `sqlite-vec`.
+Los tres niveles multiplican el número de vectores, por lo que la caché por hash
+es parte del diseño y no una optimización.
 
 ### TASK-BUSQUEDA-SEMANT-0005 - Medir el híbrido y decidir el valor por defecto
 
 ```toml
 id = "TASK-BUSQUEDA-SEMANT-0005"
-title = "Medir el híbrido y decidir el valor por defecto"
+title = "Medir la estrategia jerárquica y decidir el valor por defecto"
 state = "todo"
 priority = "p1"
 owner = "rafex"
 labels = ["medicion"]
 dependencies = ["TASK-BUSQUEDA-SEMANT-0003", "TASK-BUSQUEDA-SEMANT-0004"]
 expected_files = ["docs/semantic-search.md"]
-close_criteria = "Con el mismo conjunto de consultas se informa acierto de FTS5 y del híbrido con un modelo de embeddings real, y se registra la decisión de activar o no el híbrido por defecto con las cifras."
+close_criteria = "Con el mismo conjunto de consultas se informa el acierto de FTS5, de un fragmento plano por sección y de la estrategia jerárquica documento, título y párrafo con un modelo de embeddings real, incluida al menos una variante del texto que representa al documento, y se registra la decisión de activar o no cada una por defecto con las cifras."
 validation = ["asn index eval --repo ."]
 ```
 
 Requiere un endpoint de embeddings real y el consentimiento del usuario para
-enviarle el texto de los documentos.
+enviarle el texto de los documentos. La estrategia jerárquica es nueva y propia
+del proyecto: esta medición es lo que dirá si supera al fragmento plano, y con
+qué margen.
 
 ### TASK-BUSQUEDA-SEMANT-0006 - Contrato SQLite con FTS5 y vectores
 
@@ -112,6 +123,6 @@ owner = "rafex"
 labels = ["rust", "docs"]
 dependencies = ["TASK-BUSQUEDA-SEMANT-0004"]
 expected_files = ["docs/sqlite-contract.md", "pilot/tests/test_sqlite_contract.py"]
-close_criteria = "El contrato documenta FTS5 como requisito, la tabla vec0 por huella fuera de user_version, la caché de embeddings y el formato float32 little-endian, y su esquema publicado sigue coincidiendo con los .sql."
+close_criteria = "El contrato documenta FTS5 como requisito, los tres niveles y su padre, las tablas vec0 por nivel y huella fuera de user_version, la caché de embeddings y el formato float32 little-endian, y su esquema publicado sigue coincidiendo con los .sql."
 validation = ["pytest -q pilot/tests/test_sqlite_contract.py"]
 ```

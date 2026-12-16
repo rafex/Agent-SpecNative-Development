@@ -29,3 +29,4 @@ registrada condiciona el diseno o la implementacion.
 | [DEC-0002](./decisions/DEC-0002-contexto-por-niveles-y-capa-para-novatos-que.md) | accepted | Contexto por niveles y capa para novatos que sólo traduce | contexto, eficiencia, novatos, mcp |
 | [DEC-0003](./decisions/DEC-0003-esquema-sql-en-archivos-compartidos-e-indice-del-proyecto.md) | accepted | Esquema SQL en archivos compartidos y un índice del proyecto reconstruible | sqlite, rust, migraciones, indice |
 | [DEC-0004](./decisions/DEC-0004-busqueda-semantica-con-sqlite-vec-y-fts5.md) | accepted | Búsqueda semántica con sqlite-vec y FTS5 en el índice del proyecto | sqlite-vec, fts5, busqueda, embeddings |
+| [DEC-0005](./decisions/DEC-0005-estrategia-de-embedding-jerarquica-documento-titulo-parrafo.md) | accepted | Estrategia de embedding jerárquica: documento, título y párrafo | sqlite-vec, embeddings, jerarquia, busqueda |
