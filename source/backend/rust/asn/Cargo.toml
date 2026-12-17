@@ -15,6 +15,14 @@ path = "src/lib.rs"
 name = "asn"
 path = "src/main.rs"
 
+[[bin]]
+name = "asn-mcp"
+path = "src/bin/asn_mcp.rs"
+
+[[bin]]
+name = "specnative-agent"
+path = "src/bin/specnative_agent.rs"
+
 [dependencies]
 # Rig 0.47 se fija exacto: la serie 0.4x aún cambia de API entre minors (DEC-0007).
 rig-core = { version = "=0.47.2", features = ["reqwest"] }

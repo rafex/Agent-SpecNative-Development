@@ -137,7 +137,7 @@ pub fn repo_with_initiatives(names: &[&str]) -> tempfile::TempDir {
 pub fn built_model(turns: Vec<MockTurn>, model_name: &str) -> (BuiltModel, MockCompletionModel) {
     let model = MockCompletionModel::from_turns(turns);
     let profile = ModelProfile::new(model_name.into(), Some("https://example.com/v1".into()), None, None);
-    (BuiltModel { model: model.clone().into(), profile }, model)
+    (BuiltModel { model: model.clone().into(), profile, eval: None }, model)
 }
 
 pub fn propose(id: &str, document: &str, content: &str) -> MockTurn {

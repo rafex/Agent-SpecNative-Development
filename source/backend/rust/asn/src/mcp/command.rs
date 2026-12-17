@@ -54,6 +54,16 @@ pub fn resolve_command(
     explicit: Option<&McpRuntime>,
     extra: &[&str],
 ) -> Result<McpCommand, McpError> {
+    resolve_command_with(repo, explicit, extra, find_global_mcp)
+}
+
+/// Como [`resolve_command`], con la búsqueda del MCP global inyectable.
+pub fn resolve_command_with(
+    repo: &Path,
+    explicit: Option<&McpRuntime>,
+    extra: &[&str],
+    global: impl FnOnce() -> Option<McpRuntime>,
+) -> Result<McpCommand, McpError> {
     if let Some(runtime) = explicit {
         return Ok(McpCommand::new(runtime, repo, extra));
     }
@@ -64,7 +74,7 @@ pub fn resolve_command(
         };
         return Ok(McpCommand::new(&runtime, repo, extra));
     }
-    if let Some(runtime) = find_global_mcp() {
+    if let Some(runtime) = global() {
         return Ok(McpCommand::new(&runtime, repo, extra));
     }
     Err(McpError::NotFound(NO_MCP_MESSAGE.to_string()))

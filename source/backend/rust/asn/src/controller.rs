@@ -241,6 +241,9 @@ impl<T: Terminal> Controller<T> {
                 .await?;
         let model_id = session.model_id().to_owned();
         self.say(&format!("Modelo activo: {}", if model_id.is_empty() { "desconocido" } else { &model_id }));
+        if let Some(path) = session.eval_log_path() {
+            self.say(&format!("Eval de llamadas al modelo: {}", path.display()));
+        }
         self.say("Piloto SpecNative iniciado. Usa /help para ayuda o /quit (también /exit) para cerrar ASN.");
         let code = self.conversation(&session, &model_id).await;
         session.close().await;
@@ -342,6 +345,12 @@ para descartarla.",
             for proposal in result.proposals.iter().flatten() {
                 self.say(&format!("\n[{}/{}] {}", proposal.document.as_str(), proposal.section, proposal.rationale));
                 self.say(&proposal.content.chars().take(PROPOSAL_PREVIEW_CHARS).collect::<String>());
+                if proposal.content.chars().count() > PROPOSAL_PREVIEW_CHARS {
+                    self.say(&format!("[… vista previa: se muestran {PROPOSAL_PREVIEW_CHARS} de {} caracteres …]", proposal.content.chars().count()));
+                }
+                for warning in proposal.replacement_warnings(&self.config.repo) {
+                    self.say(&format!("⚠ {warning}"));
+                }
             }
             let Some(token) = result.approval_token.clone() else { continue };
             approval_token = Some(token.clone());

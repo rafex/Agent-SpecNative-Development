@@ -728,3 +728,92 @@ validation = ["cargo test provider", "asn --test-mcp --repo ."]
 ```
 
 Portar mcp_provider.py: descargar specnative_mcp.py del último release con verificación SHA-256, caché XDG con TTL (SPECNATIVE_MCP_UPDATE=auto|never|force, SPECNATIVE_MCP_CACHE_TTL), fallback a git clone y a la última copia cacheada. Es el tercer escalón de resolve_command, tras el MCP del proyecto y el global.
+
+### TASK-AGENTE-SPECNATIV-0038 - Rust: reintentar los errores de límite de velocidad del proveedor
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0038"
+title = "Rust: reintentar los errores de límite de velocidad del proveedor"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
+expected_files = []
+close_criteria = "Un 429 seguido de un 200 produce una respuesta sin intervención del usuario; tras 3 intentos fallidos el error llega al usuario sin filtrar credenciales; la espera respeta retry-after con un tope."
+validation = ["make rust-check", "prueba contra un servidor local que responde 429 y luego 200"]
+completion_evidence = ["make rust-check pasa (215 pruebas). src/model/rate_limit.rs decide con el error de Rig: sólo un 429 que Rig marca reintentable (un cupo agotado no lo es) se reintenta; la espera es la que pide el proveedor (retry-after o «try again in Ns») más 1 s, 60 s duplicándose si no pide nada, con 3 intentos en total como smolagents; si pide más de 120 s no se espera y el error lo dice con /retry. SpecNativeAgent::run_task repite el turno entero (un turno fallido no deja nada en la conversación, probado), avisa por stderr antes de cada espera y anota cada intento fallido como RateLimitError en el historial. 6 pruebas unitarias y 4 de extremo a extremo con el servidor HTTP falso (tests/provider_http.rs): 429 y luego 200 produce la respuesta con 2 peticiones y el aviso; tres 429 llegan al usuario sin la clave; 6m0s no se espera ni se reintenta; un 401 no se reintenta. Antes del cambio se comprobó con un servidor local que el Rust hacía una sola petición ante un 429. Sobre max_completion_tokens: Rig envía max_tokens, la forma que aceptan todos los gateways compatibles, así que el rechazo del que el piloto se recuperaba no se produce y no hace falta el fallback. NO verificado: un 429 real de Groq (no se pudo provocar sin gastar el cupo del autor)."]
+```
+
+El piloto reintenta hasta 3 veces los errores 429 (smolagents: espera base de 60 s, base exponencial 2, con jitter). El binario de Rust hace una sola petición y el turno falla; se comprobó con un servidor local que respondía 429 y luego 200. Añadir a la política de reintentos del modelo una espera que respete `retry-after` (o la sugerencia «try again in Ns» del cuerpo) con tope, un máximo de 3 intentos, y que cada intento quede anotado en el historial. Considerar también el fallo de `max_completion_tokens` no soportado, para el que el piloto cae a `max_tokens`.
+
+### TASK-AGENTE-SPECNATIV-0039 - Rust: registro de evaluación de las peticiones al modelo
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0039"
+title = "Rust: registro de evaluación de las peticiones al modelo"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
+expected_files = []
+close_criteria = "Cada petición al modelo queda en un JSONL privado con request, response o error y tiempo, sin cabeceras de autorización, y la ruta se muestra al iniciar la sesión y al fallar --test-mcp."
+validation = ["make rust-check", "prueba de permisos 0600/0700 y de que el archivo no contiene la API key"]
+completion_evidence = ["make rust-check pasa (215 pruebas). src/model/eval_log.rs: EvalHttp envuelve el transporte HTTP de Rig (rig_reqwest::shared()) y escribe en un JSONL privado (directorio asn-eval-XXXXXXXX 0700, model-calls.jsonl 0600, creados con create_new) la petición exacta, la respuesta o el error con estado y cuerpo, el tiempo, el modelo, el endpoint sin credenciales y reasoning_effort, con las mismas claves que el piloto. Las cabeceras nunca se escriben y, como defensa final, la clave que un servidor repita en un error se sustituye por [REDACTADO]. Cada reintento tiene su propia entrada. Si el registro no se puede crear, el modelo funciona igual. La ruta se muestra como en el piloto: «Eval de llamadas al modelo: …» al iniciar la conversación y «Eval temporal: …» al terminar --test-mcp, con éxito o con fallo; TMPDIR decide dónde se crea. 4 pruebas en tests/provider_http.rs (permisos, contenido, clave repetida por el servidor, un registro por reintento, sin directorio) y una en tests/cli_real.rs con el MCP real. Verificado contra Groq real con asn --test-mcp: 2 eventos, permisos 600/700, sin «gsk_» ni «authorization» en el archivo. NO incluido: la ruta en el inicio de sesión del servidor asn-agent-mcp, que depende de TASK-AGENTE-SPECNATIV-0035."]
+```
+
+El piloto escribe un JSONL privado y temporal (directorio 0700, archivo 0600) con cada petición, respuesta o error y tiempo, sin cabeceras de autenticación, y muestra su ruta al iniciar la sesión y en el inicio de sesión de agent_mcp_server. El Rust sólo anota metadatos en el historial. Portar model_eval.py como hook de Rig, mostrar la ruta al iniciar y en --test-mcp, y conservar la garantía de que no se guarda ninguna credencial.
+
+### TASK-AGENTE-SPECNATIV-0040 - Rust: lanzador asn-mcp y paridad menor de la CLI
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0040"
+title = "Rust: lanzador asn-mcp y paridad menor de la CLI"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0031"]
+expected_files = []
+close_criteria = "asn-mcp arranca el MCP resuelto y reenvía los argumentos; sin MCP falla con las instrucciones de instalación; asn acepta --preflight; specnative-agent existe y arranca sin preflight."
+validation = ["make rust-check", "tests equivalentes a pilot/tests/test_launcher.py"]
+completion_evidence = ["make rust-check pasa (215 pruebas). src/launcher.rs y el ejecutable asn-mcp: resuelven el MCP con los mismos escalones que asn (el del proyecto, subiendo desde el directorio actual, y el global del usuario; el release verificado llega con la TASK-AGENTE-SPECNATIV-0037), reemplazan el proceso por el servidor con exec, separan --repo y pasan el resto de argumentos intactos (--enable-write-tools), y sin servidor salen con 2 y las instrucciones de instalación por stderr sin tocar stdout, que es del protocolo MCP. 5 pruebas unitarias y tests/launcher.rs con el binario real y un MCP falso de proyecto (3). El ejecutable specnative-agent (src/bin/specnative_agent.rs) arranca sin preflight salvo con --preflight; asn lo valida siempre y acepta --preflight como el piloto; probado con el MCP real en tests/cli_real.rs (4 combinaciones). La resolución del MCP en command.rs admite ahora el MCP global inyectable. NO verificado: cargo install de los tres ejecutables sobre las rutas del autor, donde ~/.local/bin va antes que ~/.cargo/bin y tapa asn-mcp y specnative-agent con los del piloto."]
+```
+
+Los clientes del proyecto (.codex/config.toml, opencode.json) y `asn setup` registran los comandos `asn-mcp` y `asn-agent-mcp`, que hoy existen sólo porque el piloto está instalado. Implementar `asn-mcp` en Rust (misma resolución que `asn`: local, global, release verificado de la 0037; argumentos extra como --enable-write-tools llegan al servidor; sin servidor explica cómo instalar y nunca cae a uno incluido). Añadir la opción `--preflight` (aceptada, ya activa) y el alias `specnative-agent`, que arranca sin preflight como el piloto.
+
+### TASK-AGENTE-SPECNATIV-0041 - Rust: protecciones de GPT-OSS en Groq que el piloto tenía
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0041"
+title = "Rust: protecciones de GPT-OSS en Groq que el piloto tenía"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
+expected_files = []
+close_criteria = "Una conversación larga con varias herramientas contra Groq/GPT-OSS termina sin errores de herramienta desconocida; cada protección que se decida portar tiene una prueba, y las descartadas quedan justificadas con la evidencia."
+validation = ["asn contra Groq real con una conversación de varias herramientas", "make rust-check"]
+completion_evidence = ["Se probó contra Groq real (openai/gpt-oss-120b) sobre una copia temporal del repositorio, con el MCP global v0.11.0 y escritura habilitada: unas 50 peticiones en 10 conversaciones con lecturas encadenadas, propuestas de SPEC completo, rechazos y una aprobación con escritura real. Resultados. (1) La pseudo-herramienta `json` y el error «Tool choice is required» (400) no aparecieron nunca: el Rust no envía tool_choice requerido y usa llamadas nativas, así que esas dos protecciones del piloto se descartan hasta que alguna aparezca. (2) Apareció un fallo que el Rust no tenía cubierto: Groq respondió 400 `tool_use_failed` («Failed to parse tool call arguments as JSON») en 1 de 5 propuestas con argumentos largos; se añadió el reintento inmediato hasta 3 intentos en total, con el aviso y la anotación ToolCallFormatError en el historial (src/model/rate_limit.rs; prueba unitaria y 2 de extremo a extremo con el 400 real de Groq como cuerpo). El efecto de ese reintento sobre Groq real no se pudo medir porque el fallo es intermitente y no se volvió a dar en las 5 propuestas siguientes. (3) El modelo respondió mal a lecturas sobre listas largas: contó 34/7 tareas hechas/pendientes cuando había 33/6/2 en curso, y dijo que una tarea no tenía dependencias porque list_tasks no las devuelve; es calidad del modelo con la herramienta, igual que en el piloto, y no se corrige aquí. (4) Hallazgo grave, heredado del piloto: las 3 propuestas de reescritura del SPEC de 12 KB lo recortaron un 83-85 % y, aprobada una sobre la copia, el archivo pasó de 12 530 a 2 126 bytes y de 9 a 2 secciones, con «... (rest of SPEC omitted for brevity) ...» dentro; la vista previa del controlador sólo mostraba 3000 caracteres, así que el marcador quedaba fuera de lo visible. Se añadió Proposal::replacement_warnings (tamaño, secciones y marcadores de abreviatura) que el controlador muestra antes de pedir confirmación, y una nota cuando la vista previa está recortada; 5 pruebas unitarias y 2 del controlador; con Groq real saltó en las 3 propuestas. Es sólo informativo: la solución de fondo es la TASK-AGENTE-SPECNATIV-0042. NO verificado: otras familias de modelos, y conversaciones de más de 10 turnos."]
+```
+
+El piloto, sobre Groq con GPT-OSS, evitaba las herramientas nativas con un sobre JSON estricto, normalizaba la pseudo-herramienta `json` con la forma {answer} como respuesta final, y reintentaba una vez el error 400 «Tool choice is required, but model did not call a tool» con razonamiento bajo. El Rust usa herramientas nativas de Rig y no tiene esas protecciones; con la clave real pasaron --test, --test-mcp y una conversación de lectura, pero los casos límite no se han provocado. Provocarlos contra Groq con conversaciones largas y herramientas de escritura propuestas, decidir qué protecciones hacen falta y portarlas con pruebas.
+
+### TASK-AGENTE-SPECNATIV-0042 - Escrituras por sección: una propuesta no debe obligar al modelo a reescribir el documento entero
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0042"
+title = "Escrituras por sección: una propuesta no debe obligar al modelo a reescribir el documento entero"
+state = "todo"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
+expected_files = []
+close_criteria = "Con un SPEC de 12 KB y GPT-OSS en Groq, añadir una línea a una sección no pierde ninguna otra sección en 5 de 5 intentos, y una propuesta que elimina secciones requiere confirmación explícita."
+validation = ["make rust-check", "5 conversaciones contra Groq real sobre una copia temporal del repositorio"]
+```
+
+Una escritura aprobada reemplaza SPEC.md o TASKS.md completo, y se le pide al modelo el contenido completo. Con GPT-OSS en Groq y un SPEC de 12 KB, las 3 propuestas que se pidieron en la prueba de la TASK-AGENTE-SPECNATIV-0041 lo recortaron en un 83-85 % (de 9 secciones a 2) y 2 de 3 dejaron marcadores como «(resto del contenido original)»; aprobada una, la copia temporal perdió 175 líneas. El piloto Python tiene el mismo diseño y ninguna defensa, así que no es una regresión, pero el diseño es poco fiable con documentos grandes. En la 0041 se añadió un aviso antes de confirmar (tamaño, secciones y marcadores), que informa pero no impide. Diseñar un contrato por sección o por parche (por ejemplo, propose_change con la sección y su contenido, y que ASN componga el archivo), decidir si pasa por una DEC por tocar el contrato del piloto y de agent_mcp_server, y bloquear la aprobación de una propuesta que borre secciones sin que el usuario lo pida.

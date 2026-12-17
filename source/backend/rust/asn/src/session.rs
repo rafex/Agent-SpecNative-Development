@@ -4,7 +4,7 @@
 //! `approve` con el token del turno que lo propuso.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -150,6 +150,7 @@ pub struct AgentSession<C: Connector> {
     history: Arc<dyn History>,
     context: String,
     model_id: String,
+    eval_log: Option<PathBuf>,
     owns_mcp: bool,
     pending: Mutex<Option<Pending>>,
     closed: AtomicBool,
@@ -197,6 +198,7 @@ si son necesarias."
         } else {
             value_text(&mcp.call("context_snapshot", json!({"initiative": ""})).await?)
         };
+        let eval_log = model.eval.as_ref().map(|log| log.path().to_path_buf());
         let model_id = if model.profile.model.is_empty() { config.model.clone() } else { model.profile.model.clone() };
         let agent = SpecNativeAgent::new(
             model.model,
@@ -216,6 +218,7 @@ si son necesarias."
             history,
             context,
             model_id,
+            eval_log,
             owns_mcp,
             pending: Mutex::new(None),
             closed: AtomicBool::new(false),
@@ -232,6 +235,11 @@ si son necesarias."
 
     pub fn model_id(&self) -> &str {
         &self.model_id
+    }
+
+    /// El JSONL privado con las peticiones al modelo de esta sesión, si se pudo crear.
+    pub fn eval_log_path(&self) -> Option<&Path> {
+        self.eval_log.as_deref()
     }
 
     pub fn config(&self) -> &Config {

@@ -16,7 +16,7 @@ use crate::database::database_path;
 use crate::mcp::{ProcessConnector, SpecNativeMcp, resolve_project_repo};
 use crate::mcp::discovery::McpRuntime;
 use crate::mcp_check::check_agent_mcp;
-use crate::model::{ModelError, build_from_credentials};
+use crate::model::{ModelError, build_traced};
 use crate::process::CommandRunner;
 use crate::project_setup::{Client, setup_project};
 use crate::provider_check::{check_provider, list_provider_models, prepare_request};
@@ -43,6 +43,12 @@ pub struct Cli {
     /// Valida endpoint, modelo y credencial de embeddings.
     #[arg(long)]
     pub test_embeddings: bool,
+    /// Valida el contexto antes de iniciar el modelo (`asn` siempre lo hace).
+    #[arg(long)]
+    pub preflight: bool,
+    /// `true` en `specnative-agent`, que sólo valida con `--preflight`; lo fija el ejecutable.
+    #[arg(skip)]
+    pub optional_preflight: bool,
     #[arg(long, global = true)]
     pub initiative: Option<String>,
     #[arg(long, global = true)]
@@ -499,12 +505,17 @@ async fn run_models<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, c
     }
 }
 
+/// Dónde viven los registros de evaluación: `TMPDIR` si está definido, si no el temporal del sistema.
+fn eval_dir(ctx: &Context) -> PathBuf {
+    ctx.env.get("TMPDIR").filter(|value| !value.is_empty()).map_or_else(std::env::temp_dir, PathBuf::from)
+}
+
 fn connector(config: &Config) -> ProcessConnector {
     ProcessConnector::new(config.repo.clone(), config.mcp.clone().map(|m: McpRuntime| m))
 }
 
 async fn run_test_mcp<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
-    let model = match build_from_credentials(config, credentials) {
+    let model = match build_traced(config, credentials, Some(&eval_dir(ctx))) {
         Ok(model) => model,
         Err(error) => {
             term.say(&format!("Falló la prueba agente-MCP: {error}"));
@@ -526,6 +537,9 @@ async fn run_test_mcp<T: Terminal>(ctx: &Context, term: &mut T, config: &Config,
             term.say("Prueba agente-MCP validada: el agente llamó a status y continuó tras recibir la respuesta.");
             term.say(&format!("Modelo: {}", result.model));
             term.say(&format!("Peticiones al modelo: {}; duración: {:.0} ms", result.request_count, result.elapsed_ms));
+            if let Some(path) = &result.eval_log_path {
+                term.say(&format!("Eval temporal: {}", path.display()));
+            }
             0
         }
         Err(error) => {
@@ -537,6 +551,9 @@ async fn run_test_mcp<T: Terminal>(ctx: &Context, term: &mut T, config: &Config,
             );
             term.say(&format!("Falló la prueba agente-MCP en etapa {}: {error}", error.stage));
             term.say(&format!("Peticiones al modelo: {}", error.request_count));
+            if let Some(path) = &error.eval_log_path {
+                term.say(&format!("Eval temporal: {}", path.display()));
+            }
             2
         }
     }
@@ -557,13 +574,14 @@ async fn run_conversation<T: Terminal>(
             return 2;
         }
     };
-    let build = || -> Result<_, ModelError> { build_from_credentials(&config, &credentials) };
+    let build = || -> Result<_, ModelError> { build_traced(&config, &credentials, Some(&eval_dir(ctx))) };
     let result = {
         let history = history_for(ctx, &config, &credentials, term);
         let mut controller = Controller::new(config.clone(), &mut *term, ctx.failures.clone(), history)
             .with_api_key(credentials.api_key.clone());
-        // El preflight siempre corre: ASN valida el repositorio antes de iniciar el modelo.
-        controller.run(mcp.clone(), build, cli.initiative.as_deref(), true).await
+        // `asn` valida siempre el repositorio antes de iniciar el modelo; `specnative-agent`, sólo con la opción.
+        let preflight = !cli.optional_preflight || cli.preflight;
+        controller.run(mcp.clone(), build, cli.initiative.as_deref(), preflight).await
     };
     mcp.close().await;
     match result {

@@ -1,14 +1,14 @@
 //! El diagnóstico del proveedor y el cliente de Rig contra un servidor HTTP falso local.
 //! Comprueba lo que viaja por el cable: ruta, cabeceras, cuerpo y que el token no se filtre.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 mod support;
 
 use asn::agent::SpecNativeAgent;
 use asn::config::{LoadOptions, load_config};
 use asn::env::Env;
-use asn::model::build_from_credentials;
+use asn::model::{build_from_credentials, build_traced};
 use asn::provider_check::{check_provider, list_provider_models};
 use asn::secrets::ResolvedCredentials;
 use serde_json::{Value, json};
@@ -131,4 +131,167 @@ async fn the_rig_client_sends_the_agent_request_over_http() {
     assert_eq!(body["model"], "gpt-x");
     assert_eq!(body["reasoning_effort"], "low");
     assert!(body["messages"].to_string().contains("Quiero un portal"), "{body}");
+}
+
+fn limited(wait: &str) -> (u16, String) {
+    (429, json!({"error": {"message": format!("Rate limit reached for model `gpt-x`. Please try again in {wait}."), "type": "rate_limit_exceeded", "code": "rate_limit_exceeded"}}).to_string())
+}
+
+fn ok_reply(text: &str) -> (u16, String) {
+    (200, json!({
+        "id": "x", "object": "chat.completion", "created": 0, "model": "gpt-x",
+        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+    }).to_string())
+}
+
+fn rate_limit_agent(base: &str, notices: &Arc<Mutex<Vec<String>>>) -> SpecNativeAgent {
+    let home = tempfile::tempdir().unwrap();
+    let config = load_config(home.path(), &LoadOptions::default(), &Env::with_home(home.path())).unwrap();
+    let built = build_from_credentials(&config, &credentials(base)).unwrap();
+    let sink = notices.clone();
+    SpecNativeAgent::new(built.model, built.profile, Vec::new(), "demo", "una pregunta", 4)
+        .with_notices(Arc::new(move |text: &str| sink.lock().unwrap().push(text.to_owned())))
+        .with_backoff_scale(1000)
+}
+
+#[tokio::test]
+async fn a_rate_limit_is_retried_after_the_wait_the_provider_asks_for() {
+    let (base, log) = serve(vec![limited("1s"), ok_reply("listo")]).await;
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let turn = rate_limit_agent(&base, &notices).run_turn("hola", "ctx", &[]).await.unwrap();
+    assert_eq!(turn.answer, "listo");
+    assert_eq!(log.lock().unwrap().len(), 2, "una petición rechazada y una atendida");
+    let told = notices.lock().unwrap().clone();
+    assert_eq!(told, vec!["El proveedor limitó la velocidad; reintento en 2 s (intento 2 de 3).".to_string()]);
+}
+
+#[tokio::test]
+async fn three_rate_limits_in_a_row_reach_the_user_without_leaking_the_token() {
+    let (base, log) = serve(vec![limited("1s"), limited("1s"), limited("1s")]).await;
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let error = rate_limit_agent(&base, &notices).run_turn("hola", "ctx", &[]).await.unwrap_err().to_string();
+    assert_eq!(log.lock().unwrap().len(), 3);
+    assert_eq!(notices.lock().unwrap().len(), 2, "se avisa antes de cada reintento, no del último fallo");
+    assert!(error.contains("429") && error.contains("Rate limit reached"), "{error}");
+    assert!(!error.contains(TOKEN), "{error}");
+}
+
+#[tokio::test]
+async fn a_wait_longer_than_the_cap_is_reported_instead_of_slept() {
+    let (base, log) = serve(vec![limited("6m0s")]).await;
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let error = rate_limit_agent(&base, &notices).run_turn("hola", "ctx", &[]).await.unwrap_err().to_string();
+    assert_eq!(log.lock().unwrap().len(), 1, "no se reintenta");
+    assert!(notices.lock().unwrap().is_empty());
+    assert!(error.contains("6 min 1 s") && error.contains("/retry"), "{error}");
+}
+
+#[tokio::test]
+async fn an_unauthorized_reply_is_never_retried() {
+    let (base, log) = serve(vec![(401, json!({"error": {"message": "bad key"}}).to_string())]).await;
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    assert!(rate_limit_agent(&base, &notices).run_turn("hola", "ctx", &[]).await.is_err());
+    assert_eq!(log.lock().unwrap().len(), 1);
+}
+
+fn traced_agent(base: &str, dir: &std::path::Path) -> (SpecNativeAgent, std::path::PathBuf) {
+    let home = tempfile::tempdir().unwrap();
+    let config = load_config(home.path(), &LoadOptions::default(), &Env::with_home(home.path())).unwrap();
+    let built = build_traced(&config, &credentials(base), Some(dir)).unwrap();
+    let path = built.eval.as_ref().expect("el registro se crea").path().to_path_buf();
+    let agent = SpecNativeAgent::new(built.model, built.profile, Vec::new(), "demo", "una pregunta", 4)
+        .with_notices(Arc::new(|_: &str| {}))
+        .with_backoff_scale(1000);
+    (agent, path)
+}
+
+fn events(path: &std::path::Path) -> Vec<Value> {
+    std::fs::read_to_string(path).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+}
+
+#[tokio::test]
+async fn every_request_is_logged_privately_without_credentials() {
+    use std::os::unix::fs::PermissionsExt;
+    let (base, _) = serve(vec![ok_reply("hola")]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (agent, path) = traced_agent(&base, dir.path());
+    agent.run_turn("Quiero un portal", "ctx", &[]).await.unwrap();
+
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!((mode(&path), mode(path.parent().unwrap())), (0o600, 0o700));
+    let raw = std::fs::read_to_string(&path).unwrap();
+    assert!(!raw.contains(TOKEN) && !raw.to_lowercase().contains("authorization"), "{raw}");
+    let logged = events(&path);
+    assert_eq!(logged.len(), 1);
+    let event = &logged[0];
+    assert_eq!((event["request_id"].as_i64(), event["model"].as_str()), (Some(1), Some("gpt-x")));
+    assert!(event["endpoint"].as_str().unwrap().starts_with("http://127.0.0.1:"), "{event}");
+    assert!(event["request"]["messages"].to_string().contains("Quiero un portal"), "{event}");
+    assert_eq!(event["response"]["choices"][0]["message"]["content"], "hola");
+    assert!(event["elapsed_ms"].as_f64().unwrap() >= 0.0 && event.get("error").is_none());
+}
+
+#[tokio::test]
+async fn a_failed_request_logs_status_and_body_and_hides_an_echoed_key() {
+    let echoed = json!({"error": {"message": format!("bad key {TOKEN}"), "type": "invalid_request_error"}}).to_string();
+    let (base, _) = serve(vec![(401, echoed)]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (agent, path) = traced_agent(&base, dir.path());
+    assert!(agent.run_turn("hola", "ctx", &[]).await.is_err());
+
+    let raw = std::fs::read_to_string(&path).unwrap();
+    assert!(!raw.contains(TOKEN), "la clave que el servidor repite se oculta: {raw}");
+    let event = &events(&path)[0];
+    assert_eq!(event["error"]["status_code"], 401);
+    assert_eq!(event["error"]["type"], "ProviderResponseError");
+    assert!(event["error"]["body"].to_string().contains("[REDACTADO]"), "{event}");
+}
+
+#[tokio::test]
+async fn each_retried_request_gets_its_own_entry() {
+    let (base, _) = serve(vec![limited("1s"), ok_reply("listo")]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (agent, path) = traced_agent(&base, dir.path());
+    agent.run_turn("hola", "ctx", &[]).await.unwrap();
+    let logged = events(&path);
+    assert_eq!(logged.len(), 2);
+    assert_eq!((logged[0]["request_id"].as_i64(), logged[1]["request_id"].as_i64()), (Some(1), Some(2)));
+    assert_eq!(logged[0]["error"]["status_code"], 429);
+    assert!(logged[1].get("error").is_none());
+}
+
+#[test]
+fn without_a_directory_the_model_is_built_without_a_log() {
+    let home = tempfile::tempdir().unwrap();
+    let config = load_config(home.path(), &LoadOptions::default(), &Env::with_home(home.path())).unwrap();
+    assert!(build_from_credentials(&config, &credentials("http://127.0.0.1:1/v1")).unwrap().eval.is_none());
+    let missing = home.path().join("no-existe");
+    let built = build_traced(&config, &credentials("http://127.0.0.1:1/v1"), Some(&missing)).unwrap();
+    assert!(built.eval.is_none(), "si no se puede crear el registro, el modelo funciona igual");
+}
+
+fn broken_tool_call() -> (u16, String) {
+    (400, json!({"error": {"message": "Failed to parse tool call arguments as JSON", "type": "invalid_request_error",
+        "code": "tool_use_failed", "failed_generation": "{\"name\": \"propose_change\", \"arguments\": {\"content\": \"# SPEC"}}).to_string())
+}
+
+#[tokio::test]
+async fn a_tool_call_groq_could_not_parse_is_retried_without_waiting() {
+    let (base, log) = serve(vec![broken_tool_call(), ok_reply("listo")]).await;
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let turn = rate_limit_agent(&base, &notices).run_turn("hola", "ctx", &[]).await.unwrap();
+    assert_eq!(turn.answer, "listo");
+    assert_eq!(log.lock().unwrap().len(), 2);
+    let told = notices.lock().unwrap().clone();
+    assert_eq!(told, vec!["El proveedor no pudo interpretar la llamada de herramienta del modelo; reintento (intento 2 de 3).".to_string()]);
+}
+
+#[tokio::test]
+async fn a_tool_call_that_keeps_failing_reaches_the_user_after_three_attempts() {
+    let (base, log) = serve(vec![broken_tool_call(), broken_tool_call(), broken_tool_call()]).await;
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let error = rate_limit_agent(&base, &notices).run_turn("hola", "ctx", &[]).await.unwrap_err().to_string();
+    assert_eq!(log.lock().unwrap().len(), 3);
+    assert!(error.contains("tool_use_failed"), "{error}");
 }

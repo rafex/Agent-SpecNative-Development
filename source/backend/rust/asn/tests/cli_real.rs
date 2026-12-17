@@ -67,7 +67,9 @@ async fn run_asn(base: &str, inputs: &[&str], extra: &[&str]) -> Option<(i32, St
     let env = Env::with_home(home.path())
         .set("SPECNATIVE_AGENT_MODEL", "gpt-x")
         .set("SPECNATIVE_AGENT_API_BASE", base)
-        .set("OPENAI_API_KEY", "tok-E2E-SECRET-123456");
+        .set("OPENAI_API_KEY", "tok-E2E-SECRET-123456")
+        // Los registros de evaluación viven y mueren con este directorio temporal.
+        .set("TMPDIR", logs.path().to_str()?);
     let ctx = Context {
         env,
         runner: Arc::new(SystemRunner),
@@ -112,6 +114,20 @@ async fn test_mcp_runs_the_full_model_tool_model_cycle() {
     assert!(out.contains("Prueba agente-MCP validada") && out.contains("Peticiones al modelo: 2"), "{out}");
     let second: Value = serde_json::from_str(&log.lock().unwrap()[1].body).unwrap();
     assert!(second["messages"].to_string().contains("call_1"), "la segunda petición lleva el resultado de status");
+
+    // La ruta del registro de evaluación se muestra y el archivo tiene las dos peticiones.
+    let shown = out.lines().find_map(|line| line.strip_prefix("Eval temporal: ")).unwrap_or_else(|| panic!("{out}"));
+    let file = std::path::PathBuf::from(shown.trim());
+    let lines = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(lines.lines().count(), 2, "{lines}");
+    assert!(!lines.contains("tok-E2E"), "la clave no debe quedar en el registro");
+    let first: Value = serde_json::from_str(lines.lines().next().unwrap()).unwrap();
+    assert_eq!((first["request_id"].as_i64(), first["model"].as_str()), (Some(1), Some("gpt-x")));
+    assert!(first["request"]["tools"].is_array() && first["response"]["choices"].is_array(), "{first}");
+    // El directorio es temporal y de este test: se retira.
+    let directory = file.parent().unwrap();
+    assert!(directory.file_name().unwrap().to_string_lossy().starts_with("asn-eval-"));
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 fn copy_dir(from: &Path, to: &Path) {
@@ -204,7 +220,8 @@ async fn a_conversation_is_saved_in_the_sqlite_history_with_its_model_calls() {
         env: Env::with_home(home.path())
             .set("SPECNATIVE_AGENT_MODEL", "gpt-x")
             .set("SPECNATIVE_AGENT_API_BASE", &base)
-            .set("OPENAI_API_KEY", "tok-E2E-SECRET-123456"),
+            .set("OPENAI_API_KEY", "tok-E2E-SECRET-123456")
+            .set("TMPDIR", logs.path().to_str().unwrap()),
         runner: Arc::new(SystemRunner),
         cwd: repo.path().to_path_buf(),
         failures: Arc::new(FailureLog::new(vec![logs.path().to_path_buf()])),
@@ -230,4 +247,46 @@ async fn a_conversation_is_saved_in_the_sqlite_history_with_its_model_calls() {
     assert_eq!((call["input_tokens"].as_i64(), call["output_tokens"].as_i64()), (Some(1), Some(1)));
     let endpoint = call["endpoint"].as_str().unwrap();
     assert!(endpoint.starts_with("http://127.0.0.1:") && !endpoint.contains("tok-E2E"), "{endpoint}");
+}
+
+/// `asn` valida siempre el repositorio; `specnative-agent` (el nombre anterior) sólo con `--preflight`.
+#[tokio::test]
+async fn the_preflight_is_optional_only_for_the_legacy_entry_point() {
+    let Some((root, python, script)) = paths() else { return };
+    let (base, _log) = serve(vec![]).await;
+    let run_in_bare_repo = |optional: bool, flag: Option<&'static str>| {
+        let (python, script, base, root) = (python.clone(), script.clone(), base.clone(), root.clone());
+        async move {
+            let repo = tempfile::tempdir().unwrap(); // sin AGENTS.md ni spec-native/: el preflight falla
+            let home = tempfile::tempdir().unwrap();
+            let logs = tempfile::tempdir().unwrap();
+            let ctx = Context {
+                env: Env::with_home(home.path())
+                    .set("SPECNATIVE_AGENT_MODEL", "gpt-x")
+                    .set("SPECNATIVE_AGENT_API_BASE", &base)
+                    .set("OPENAI_API_KEY", "tok-E2E-SECRET-123456")
+                    .set("TMPDIR", logs.path().to_str().unwrap()),
+                runner: Arc::new(SystemRunner),
+                cwd: root,
+                failures: Arc::new(FailureLog::new(vec![logs.path().to_path_buf()])),
+                history: Some(Arc::new(NullHistory)),
+            };
+            let mut argv = vec!["asn", "--repo", repo.path().to_str().unwrap(), "--mcp-python", python.to_str().unwrap(),
+                "--mcp-script", script.to_str().unwrap(), "--secrets-backend", "none", "--initiative", "demo"];
+            argv.extend(flag);
+            let mut cli = Cli::try_parse_from(argv).unwrap();
+            cli.optional_preflight = optional;
+            let mut term = ScriptedTerminal::new(&["/quit"]);
+            run(cli, &ctx, &mut term, &mut NoPrompts).await;
+            term.text()
+        }
+    };
+    let asn = run_in_bare_repo(false, None).await;
+    assert!(asn.contains("Preflight SpecNative falló"), "asn valida siempre: {asn}");
+    let legacy = run_in_bare_repo(true, None).await;
+    assert!(!legacy.contains("Preflight SpecNative falló"), "specnative-agent no valida por defecto: {legacy}");
+    let legacy_with_flag = run_in_bare_repo(true, Some("--preflight")).await;
+    assert!(legacy_with_flag.contains("Preflight SpecNative falló"), "{legacy_with_flag}");
+    let asn_with_flag = run_in_bare_repo(false, Some("--preflight")).await;
+    assert!(asn_with_flag.contains("Preflight SpecNative falló"), "--preflight se acepta en asn: {asn_with_flag}");
 }

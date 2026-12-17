@@ -1,7 +1,7 @@
 //! El agente ASN sobre Rig: herramientas MCP de lectura + `propose_change`.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use rig_agent::AgentBuilder;
 use rig_agent::completion::PromptError;
@@ -17,6 +17,7 @@ use crate::domain::Proposal;
 use crate::embeddings::safe_endpoint;
 use crate::history::History;
 use crate::history_store::CallRecord;
+use crate::model::rate_limit::{self, Decision};
 use crate::model::{CallRecorder, EmptyModelOutputError, EmptyOutputRetry, ModelProfile};
 
 #[derive(Debug, thiserror::Error)]
@@ -71,6 +72,7 @@ pub struct SpecNativeAgent {
     max_steps: usize,
     backoff_scale: u32,
     calls: Option<Arc<dyn History>>,
+    notices: Option<Arc<dyn Fn(&str) + Send + Sync>>,
 }
 
 impl SpecNativeAgent {
@@ -117,6 +119,7 @@ impl SpecNativeAgent {
             max_steps,
             backoff_scale: 1,
             calls: None,
+            notices: None,
         }
     }
 
@@ -124,6 +127,13 @@ impl SpecNativeAgent {
     #[must_use]
     pub fn with_call_history(mut self, history: Arc<dyn History>) -> Self {
         self.calls = Some(history);
+        self
+    }
+
+    /// Dónde se avisa al usuario de una espera; por defecto, la salida de error.
+    #[must_use]
+    pub fn with_notices(mut self, notices: Arc<dyn Fn(&str) + Send + Sync>) -> Self {
+        self.notices = Some(notices);
         self
     }
 
@@ -145,42 +155,98 @@ impl SpecNativeAgent {
     }
 
     /// Un turno con el mensaje de usuario ya armado.
+    ///
+    /// Un límite de velocidad del proveedor (429) se reintenta como hacía el piloto; un turno
+    /// fallido no deja nada en la conversación, así que repetirlo entero es seguro.
     pub async fn run_task(&self, task: String) -> Result<TurnResult, AgentError> {
-        self.collector.clear();
-        let (retry, outcome) = EmptyOutputRetry::new(self.profile.initial_max_tokens());
         let started = Instant::now();
-        let mut request = self.agent.prompt(task);
-        if let Some(history) = &self.calls {
-            request = request.add_hook(CallRecorder::new(history.clone(), &self.profile.model, self.profile.api_base.as_deref()));
-        }
-        let result = request
-            .add_hook(retry.with_backoff_scale(self.backoff_scale))
-            .max_turns(self.max_steps)
-            .await;
-        match result {
-            Ok(response) => Ok(TurnResult {
-                answer: response.to_string(),
-                proposals: self.collector.take(),
-                model_calls: outcome.attempts(),
-                tool_calls: tool_activity(response.messages()),
-            }),
-            Err(error) => {
-                self.collector.clear();
-                let failure = outcome.exhausted().map_or_else(|| prompt_error(&error), AgentError::from);
-                // Las respuestas vacías ya quedaron anotadas, una a una, como llamadas exitosas.
-                if let (Some(history), AgentError::Prompt(_)) = (&self.calls, &failure) {
-                    history.record_call(&CallRecord {
-                        model: self.profile.model.clone(),
-                        endpoint: self.profile.api_base.as_deref().and_then(safe_endpoint),
-                        elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
-                        success: false,
-                        error_type: Some("PromptError".into()),
-                        request_type: "chat".into(),
-                        ..CallRecord::default()
+        let mut attempt = 1;
+        loop {
+            self.collector.clear();
+            let (retry, outcome) = EmptyOutputRetry::new(self.profile.initial_max_tokens());
+            let mut request = self.agent.prompt(task.clone());
+            if let Some(history) = &self.calls {
+                request = request.add_hook(CallRecorder::new(
+                    history.clone(),
+                    &self.profile.model,
+                    self.profile.api_base.as_deref(),
+                ));
+            }
+            let result = request
+                .add_hook(retry.with_backoff_scale(self.backoff_scale))
+                .max_turns(self.max_steps)
+                .await;
+            let error = match result {
+                Ok(response) => {
+                    return Ok(TurnResult {
+                        answer: response.to_string(),
+                        proposals: self.collector.take(),
+                        model_calls: outcome.attempts(),
+                        tool_calls: tool_activity(response.messages()),
                     });
                 }
-                Err(failure)
+                Err(error) => error,
+            };
+            self.collector.clear();
+            match rate_limit::decide(&error, attempt, SystemTime::now()) {
+                Decision::Retry(wait) => {
+                    self.record_failure("RateLimitError", started);
+                    self.notice(&format!(
+                        "El proveedor limitó la velocidad; reintento en {} (intento {} de {}).",
+                        rate_limit::human(wait),
+                        attempt + 1,
+                        rate_limit::MAX_ATTEMPTS
+                    ));
+                    tokio::time::sleep(wait / self.backoff_scale.max(1)).await;
+                    attempt += 1;
+                }
+                Decision::RetryToolCall => {
+                    self.record_failure("ToolCallFormatError", started);
+                    self.notice(&format!(
+                        "El proveedor no pudo interpretar la llamada de herramienta del modelo; reintento (intento {} de {}).",
+                        attempt + 1,
+                        rate_limit::MAX_ATTEMPTS
+                    ));
+                    attempt += 1;
+                }
+                Decision::TooLong(wait) => {
+                    self.record_failure("RateLimitError", started);
+                    return Err(AgentError::Prompt(format!(
+                        "{error}\nEl proveedor pide esperar {} antes de volver a intentarlo; usa /retry más tarde.",
+                        rate_limit::human(wait)
+                    )));
+                }
+                Decision::GiveUp => {
+                    let failure = outcome.exhausted().map_or_else(|| prompt_error(&error), AgentError::from);
+                    // Las respuestas vacías ya quedaron anotadas, una a una, como llamadas exitosas.
+                    if matches!(failure, AgentError::Prompt(_)) {
+                        self.record_failure("PromptError", started);
+                    }
+                    return Err(failure);
+                }
             }
+        }
+    }
+
+    /// Anota una llamada fallida en el historial, si lo hay.
+    fn record_failure(&self, error_type: &str, started: Instant) {
+        if let Some(history) = &self.calls {
+            history.record_call(&CallRecord {
+                model: self.profile.model.clone(),
+                endpoint: self.profile.api_base.as_deref().and_then(safe_endpoint),
+                elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
+                success: false,
+                error_type: Some(error_type.into()),
+                request_type: "chat".into(),
+                ..CallRecord::default()
+            });
+        }
+    }
+
+    fn notice(&self, text: &str) {
+        match &self.notices {
+            Some(notices) => notices(text),
+            None => eprintln!("{text}"),
         }
     }
 }

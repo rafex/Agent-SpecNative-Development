@@ -176,3 +176,33 @@ async fn the_initiative_prompt_is_used_when_none_is_given() {
     assert_eq!(h.run(vec![], None, false).await.unwrap(), 0);
     assert!(h.controller.terminal().prompts[0].starts_with("Iniciativa"));
 }
+
+#[tokio::test]
+async fn an_abbreviated_replacement_is_flagged_before_the_confirmation() {
+    let mut h = Harness::new(&["añade un riesgo", "", "/quit"], &["demo"]).await;
+    let spec = h._repo.path().join("spec-native/specs/demo/SPEC.md");
+    let original: String = (1..=9).map(|n| format!("## Sección {n}\n{}\n", "contenido ".repeat(60))).collect();
+    std::fs::write(&spec, &original).unwrap();
+
+    let abbreviated = "# SPEC\n\n## Resumen\ntexto\n\n... (rest of SPEC omitted for brevity) ...\n";
+    h.run(vec![propose("c1", "spec", abbreviated), MockTurn::text("Revisa la propuesta.")], Some("demo"), false)
+        .await
+        .unwrap();
+
+    let out = h.output();
+    let (marker, shrink) = (out.find("parece abreviado").expect(&out), out.find("lo reduce de").expect(&out));
+    let confirm = out.find("Al aprobar, ASN usará").expect(&out);
+    assert!(marker < confirm && shrink < confirm, "los avisos deben salir antes de pedir confirmación: {out}");
+    assert!(out.contains("incluye «... (rest of SPEC omitted for brevity) ...»"), "{out}");
+    assert!(out.contains(&format!("de {} a {} bytes", original.len(), abbreviated.len())) && out.contains("de 9 a 1 secciones"), "{out}");
+    assert!(h.writes().is_empty(), "el aviso informa; sin confirmar no se escribe nada");
+    assert_eq!(std::fs::read_to_string(&spec).unwrap(), original);
+}
+
+#[tokio::test]
+async fn a_long_proposal_says_that_the_preview_is_cut() {
+    let mut h = Harness::new(&["define", "", "/quit"], &[]).await;
+    let long = format!("# SPEC\n{}", "línea\n".repeat(1000));
+    h.run(vec![propose("c1", "spec", &long), MockTurn::text("Revisa.")], Some("demo"), false).await.unwrap();
+    assert!(h.output().contains("vista previa: se muestran 3000 de "), "{}", h.output());
+}

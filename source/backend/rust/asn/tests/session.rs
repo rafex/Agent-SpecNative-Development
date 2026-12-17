@@ -178,7 +178,7 @@ async fn initiatives_with_path_separators_are_rejected() {
     for bad in ["", "  ", "../x", "a/b", ".."] {
         let mcp = Arc::new(SpecNativeMcp::connect(FakeConnector::default()).await.unwrap());
         let model = MockCompletionModel::text("x");
-        let built = BuiltModel { model: model.into(), profile: ModelProfile::new("m".into(), None, None, None) };
+        let built = BuiltModel { model: model.into(), profile: ModelProfile::new("m".into(), None, None, None), eval: None };
         let result = AgentSession::from_mcp(config.clone(), bad, mcp, built, Arc::new(asn::history::NullHistory), None, true).await;
         assert!(matches!(result, Err(SessionError::Session(_))), "{bad:?}");
     }

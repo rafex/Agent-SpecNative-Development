@@ -1,5 +1,6 @@
 //! `asn --test-mcp`: un ciclo real modelo → herramienta MCP de lectura → modelo.
 
+use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::agent::{AgentError, SpecNativeAgent, ToolActivity};
@@ -25,6 +26,7 @@ pub struct AgentMcpTestResult {
     pub model: String,
     pub elapsed_ms: f64,
     pub request_count: usize,
+    pub eval_log_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -34,16 +36,28 @@ pub struct AgentMcpTestError {
     pub message: String,
     pub request_count: usize,
     pub attempts: usize,
+    pub eval_log_path: Option<PathBuf>,
 }
 
 impl AgentMcpTestError {
     fn at(stage: &'static str, message: impl Into<String>, request_count: usize) -> Self {
-        Self { stage, message: message.into(), request_count, attempts: request_count.max(1) }
+        Self { stage, message: message.into(), request_count, attempts: request_count.max(1), eval_log_path: None }
     }
 }
 
 /// Ejecuta una vez el ciclo de diagnóstico con el mismo catálogo seguro que usa el agente.
 pub async fn check_agent_mcp<C: Connector>(
+    mcp: &SpecNativeMcp<C>,
+    model: BuiltModel,
+) -> Result<AgentMcpTestResult, AgentMcpTestError> {
+    let eval_log_path = model.eval.as_ref().map(|log| log.path().to_path_buf());
+    run_check(mcp, model)
+        .await
+        .map(|result| AgentMcpTestResult { eval_log_path: eval_log_path.clone(), ..result })
+        .map_err(|error| AgentMcpTestError { eval_log_path, ..error })
+}
+
+async fn run_check<C: Connector>(
     mcp: &SpecNativeMcp<C>,
     model: BuiltModel,
 ) -> Result<AgentMcpTestResult, AgentMcpTestError> {
@@ -74,6 +88,7 @@ pub async fn check_agent_mcp<C: Connector>(
                 message: empty.to_string(),
                 request_count: empty.attempts,
                 attempts: empty.attempts,
+                eval_log_path: None,
             });
         }
         Err(error) => {
@@ -99,5 +114,6 @@ pub async fn check_agent_mcp<C: Connector>(
         model: model_id,
         elapsed_ms: (started.elapsed().as_secs_f64() * 1_000_000.0).round() / 1000.0,
         request_count: requests,
+        eval_log_path: None,
     })
 }
