@@ -1,10 +1,7 @@
 //! `asn --auth` y la resolución con sops y age reales, en un HOME aislado (nunca toca ~/.age).
-//! Además comprueba que el piloto Python lee lo que escribió Rust. Se omite sin sops/age.
+//! Se omite sin sops/age.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
-
-use std::path::Path;
-use std::process::Command;
 
 use asn::config::{LoadOptions, load_config};
 use asn::env::Env;
@@ -32,32 +29,8 @@ fn tools_available() -> bool {
     ["sops", "age", "age-keygen"].iter().all(|tool| SystemRunner.which(tool).is_some())
 }
 
-fn pilot_reads(home: &Path, repo: &Path) -> Option<String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-    let python = root.join(".specnative/.venv/bin/python");
-    if !python.is_file() {
-        return None;
-    }
-    let script = "import sys; from pathlib import Path\n\
-        from specnative_pilot.config import load_config\n\
-        from specnative_pilot.secrets import resolve_credentials\n\
-        c = resolve_credentials(load_config(Path(sys.argv[1])))\n\
-        print(c.model, c.api_base, c.api_key)";
-    let output = Command::new(python)
-        .args(["-c", script])
-        .arg(repo)
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH")?)
-        .env("HOME", home)
-        .env("PYTHONPATH", root.join("pilot/src"))
-        .output()
-        .ok()?;
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
-}
-
 #[test]
-fn rust_encrypts_rust_decrypts_and_the_pilot_reads_it_too() {
+fn auth_encrypts_with_sops_and_age_and_resolution_decrypts_it() {
     if !tools_available() {
         eprintln!("omitida: faltan sops, age o age-keygen");
         return;
@@ -81,10 +54,4 @@ fn rust_encrypts_rust_decrypts_and_the_pilot_reads_it_too() {
     let credentials = resolve_credentials(&config, &env, &SystemRunner).expect("sops descifra con la identidad de ASN");
     assert_eq!(credentials.api_key.as_deref(), Some("api-secret-123"));
     assert_eq!(credentials.api_base.as_deref(), Some("https://api.example/v1"));
-
-    if let Some(seen) = pilot_reads(&home, &repo) {
-        assert_eq!(seen, "openai/gpt-oss-120b https://api.example/v1 api-secret-123");
-    } else {
-        eprintln!("paridad con el piloto omitida: no hay el venv del repositorio");
-    }
 }

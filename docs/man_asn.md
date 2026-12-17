@@ -8,7 +8,7 @@ tags: [referencia, asn, agente]
 
 ## Propósito
 
-Inicia el piloto interactivo de SpecNative usando el repositorio actual como
+Inicia el agente interactivo de SpecNative usando el repositorio actual como
 destino. No requiere `Justfile` ni archivos de integración en el proyecto.
 
 ## Configuración
@@ -34,10 +34,8 @@ El esfuerzo de razonamiento puede configurarse en `[agent].reasoning_effort` de
 `.specnative/agent.toml` o con `SPECNATIVE_AGENT_REASONING_EFFORT`; la variable
 de entorno tiene prioridad. ASN pasa el valor configurado tanto al agente como
 a `asn --test`. Para GPT-OSS, en cualquier proveedor, si no se define ASN usa
-`low`; los demás modelos conservan el valor predeterminado del proveedor. En
-Groq, ASN usa Structured Outputs estrictos para seleccionar una acción y
-despacha la herramienta localmente, porque Groq no permite combinar ese modo
-con tools nativas en una solicitud.
+`low`; los demás modelos conservan el valor predeterminado del proveedor. Todos
+los modelos usan tool calling nativo.
 
 La memoria local está activa por defecto. `embedding_model` configura el modelo
 que produce vectores. `embedding_api_base` y `embedding_api_key_env` permiten
@@ -147,7 +145,7 @@ asn --test --repo /ruta/al/proyecto
 ```
 
 ASN resuelve las mismas credenciales que usa el agente y hace una única
-petición corta de Chat Completions por `curl`, sin iniciar el MCP ni el agente.
+petición corta de Chat Completions, sin iniciar el MCP ni el agente.
 Si no configuras una API base, usa `https://api.openai.com/v1`; si la configuras,
 añade `/chat/completions` (o conserva esa ruta si ya está completa). La petición
 puede consumir una pequeña cantidad de cuota del proveedor. Usa el esfuerzo de
@@ -155,7 +153,8 @@ razonamiento configurado para el agente y un límite de 1024 tokens de respuesta
 para que modelos que razonan no agoten prematuramente el presupuesto. La prueba
 incluye una herramienta requerida y valida que el proveedor devuelva la llamada
 esperada; así detecta fallas de tool calling antes de abrir una sesión. El token
-completo se envía por entrada estándar a `curl` y no se imprime.
+completo sólo viaja en el encabezado de la petición y no se imprime; las
+redirecciones no se siguen, para que nunca llegue a otro anfitrión.
 
 Antes de enviar la solicitud, `asn --test` muestra el método, el endpoint, el
 modelo, el encabezado de autorización enmascarado y el cuerpo JSON. En el token
@@ -190,8 +189,8 @@ comprueba que el ID seleccionado responda a una llamada requerida a herramienta.
 ASN envía un `GET` autenticado a `/models` usando el mismo endpoint y
 credenciales configurados para el agente. Con Groq consulta
 `https://api.groq.com/openai/v1/models`, lista los identificadores devueltos y
-señala si el modelo configurado aparece en el catálogo. El token se envía por
-la configuración privada de `curl`; no aparece en argumentos, salida ni logs.
+señala si el modelo configurado aparece en el catálogo. El token no aparece en
+argumentos, salida ni logs.
 El comando devuelve código distinto de cero si falla la consulta o si el modelo
 configurado no figura en la respuesta.
 
@@ -228,32 +227,12 @@ make install
 subiendo por los directorios padre. Si no lo encuentra, usa el **MCP global** que
 el framework instala una vez por usuario con `python3 install.py --global`
 (`${XDG_DATA_HOME:-~/.local/share}/specnative`). Un MCP local encontrado que
-falle no activa fallback. ASN ya no trae un servidor MCP propio.
-
-Si no existe ni local ni global, la ejecución usa una caché remota con TTL de 24
-horas. Consulta el último release de SpecNative, verifica el digest SHA-256 del
-asset `specnative_mcp.py`, y si falla intenta clonar `main` y usar
-`tools/specnative_mcp.py`. Si ambas fuentes remotas fallan, conserva la última
-copia cacheada; si no existe, termina con un mensaje que indica cómo instalar el
-MCP global. Para guardar los cambios que apruebas, el servidor debe ofrecer
+falle no activa fallback. ASN no trae un servidor MCP propio. Si no existe ni
+local ni global, termina con un mensaje que indica cómo instalar el MCP global
+(la descarga verificada de un release está pendiente en la
+TASK-AGENTE-SPECNATIV-0037). Para guardar los cambios que apruebas, el servidor debe ofrecer
 `write_spec` y `write_tasks` (framework con `--enable-write-tools`); si no, ASN
-lo dice y explica cómo actualizar. Los archivos cacheados viven en `${XDG_CACHE_HOME:-~/.cache}/asn/mcp`.
-
-Variables de operación:
-
-```bash
-SPECNATIVE_MCP_UPDATE=auto     # predeterminado: respeta el TTL
-SPECNATIVE_MCP_UPDATE=never    # no consulta Internet
-SPECNATIVE_MCP_UPDATE=force    # actualiza en cada ejecución
-SPECNATIVE_MCP_CACHE_TTL=3600  # TTL en segundos
-SPECNATIVE_MCP_CACHE_DIR=/tmp/asn-mcp-cache
-```
-
-Para limpiar la copia remota:
-
-```bash
-rm -rf ~/.cache/asn/mcp
-```
+lo dice y explica cómo actualizar.
 
 Para preparar skills y configuraciones de cliente sin tocar el `Justfile`:
 
@@ -261,8 +240,7 @@ Para preparar skills y configuraciones de cliente sin tocar el `Justfile`:
 asn setup --repo . --clients all
 ```
 
-Para construir el paquete distribuible usa `make build`, que ejecuta `uv
-build`. Los clientes usan normalmente `asn-agent-mcp --repo .`; `asn-mcp --repo
+Para compilar los binarios usa `make build` (`cargo build --locked`). Los clientes usan normalmente `asn-agent-mcp --repo .`; `asn-mcp --repo
 .` queda disponible para diagnóstico.
 
 Dentro de la sesión, `/template nombre` es la única forma de solicitar una

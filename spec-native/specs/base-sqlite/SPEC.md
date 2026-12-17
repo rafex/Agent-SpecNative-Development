@@ -10,8 +10,8 @@ updated_at    = "2026-12-15"
 replaces      = "none"
 related_tasks = ["TASK-BASE-SQLITE-0001", "TASK-BASE-SQLITE-0002", "TASK-BASE-SQLITE-0003", "TASK-BASE-SQLITE-0004", "TASK-BASE-SQLITE-0005"]
 related_decisions = ["DEC-0003"]
-artifacts     = ["pilot/src/specnative_pilot/resources/sql/", "pilot/src/specnative_pilot/database.py", "pilot/src/specnative_pilot/history.py", "pilot/src/specnative_pilot/project_index.py", "../SpecNative-Development/tools/specnative_mcp.py", "docs/sqlite-contract.md"]
-validation    = ["pytest -q pilot/tests", "specnative validate"]
+artifacts     = ["source/backend/rust/asn/resources/sql/", "source/backend/rust/asn/src/database.rs", "source/backend/rust/asn/src/history_store.rs", "source/backend/rust/asn/src/project_index.rs", "../SpecNative-Development/tools/specnative_mcp.py", "docs/sqlite-contract.md"]
+validation    = ["make check", "specnative validate"]
 ```
 
 ## Resumen

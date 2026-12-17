@@ -1,8 +1,8 @@
 //! Esquemas SQLite versionados y compartidos con el piloto (DEC-0003, `docs/sqlite-contract.md`).
 //!
 //! Cada base guarda su esquema en archivos `.sql` numerados y anota el último aplicado en
-//! `PRAGMA user_version`. Los archivos son los del piloto: se embeben con `include_str!` y no se
-//! copian, porque el contrato prohíbe mantener una segunda definición del esquema.
+//! `PRAGMA user_version`. Los archivos viven en `resources/sql/<base>/` y se embeben con
+//! `include_str!`: son la única definición del esquema (el contrato prohíbe mantener otra).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ pub struct Schema {
 
 macro_rules! sql {
     ($base:literal, $file:literal) => {
-        ($file, include_str!(concat!("../../../../../pilot/src/specnative_pilot/resources/sql/", $base, "/", $file)))
+        ($file, include_str!(concat!("../resources/sql/", $base, "/", $file)))
     };
 }
 
@@ -353,7 +353,7 @@ mod tests {
 
     #[test]
     fn every_migration_file_on_disk_is_embedded() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../pilot/src/specnative_pilot/resources/sql");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/sql");
         for schema in [MEMORY, INDEX] {
             let mut on_disk: Vec<String> = std::fs::read_dir(root.join(schema.name))
                 .unwrap()

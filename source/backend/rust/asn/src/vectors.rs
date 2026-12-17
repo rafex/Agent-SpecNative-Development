@@ -55,7 +55,7 @@ mod tests {
 
     #[test]
     fn fingerprint_and_table_name_follow_the_pilot() {
-        // Valores calculados con specnative_pilot.vectors.profile_fingerprint.
+        // Valores calculados con el piloto Python (profile_fingerprint), retirado en DEC-0009.
         assert_eq!(profile_fingerprint("text-embedding-x", Some("https://e.example/v1")), "0ece988842b19b76a254");
         assert_eq!(profile_fingerprint("m", None), "8c941a526a0adc761666");
         assert_ne!(profile_fingerprint("m", Some("https://a/v1")), profile_fingerprint("m", Some("https://b/v1")));

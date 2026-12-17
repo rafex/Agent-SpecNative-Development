@@ -701,7 +701,7 @@ Portar agent_mcp_server.py: herramientas agent_session_start/message/status/appr
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0036"
 title = "Rust: paridad, empaquetado y retiro del piloto Python"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
@@ -709,6 +709,7 @@ dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
 expected_files = []
 close_criteria = "Los escenarios del piloto pasan en Rust, el CI construye el binario y pilot/ queda archivado o eliminado con una decisión registrada."
 validation = ["make rust-check", "specnative validate", "asn --test y asn --test-mcp contra un endpoint real"]
+completion_evidence = ["make check (host, con MCP real y sqlite_vec en Python) y make ci (Podman, rust:1.99.1: rustfmt --check, clippy -D warnings y pruebas) pasan con 242 pruebas; specnative validate y make docs pasan. CI (regla 06): Containerfile.ci, helpers/shell/container.sh, make/just image y ci, y .github/workflows/ci.yml que sólo invoca make ci (aún no se ha ejecutado en GitHub: corre en pull_request y en main). Paridad: auditoría pilot vs Rust (flags, comandos de sesión, configuración, secretos, historial, índice, vectores, setup, logs) y cierre de los huecos en 0035 y 0038–0041; asn --test, --test-mcp y conversaciones reales contra Groq (openai/gpt-oss-120b) pasaron; los binarios instalados con cargo install usan el MCP global v0.11.0 sin flags. La suite pytest del piloto pasó 247/247 en un entorno completo antes de retirarlo. Retiro (DEC-0009): pilot/ eliminado; los .sql en source/backend/rust/asn/resources/sql; tareas genéricas de make/just delegan en rust.sh; docs (README, development, getting-started, man_*, sqlite-contract, using-agent, history-and-sqlite), COMMANDS.md, STACK.md, ROADMAP.md y artefactos de las specs actualizados. DEC-0008 registra la excepción unsafe de sqlite-vec. Pendiente en tareas nuevas: edición de línea/autocompletado y la respuesta del modelo en el fallo de --test-mcp. Con un 12 KB SPEC, GPT-OSS en Groq truncó las propuestas de documento entero: la solución es la 0042."]
 ```
 
 Comparar el piloto y el binario con los mismos escenarios, añadir cargo al CI (regla 06), actualizar COMMANDS.md, STACK.md y docs, y retirar pilot/ cuando haya paridad. Antes de retirar el piloto: ejecutar `asn --test`, `asn --test-mcp` y una conversación contra un endpoint real (ninguna prueba de la 0032 ni de la 0033 lo hizo; usaron un proveedor HTTP local), confirmar cómo se comporta GPT-OSS en Groq con un pseudo-tool desconocido y decidir si se añade edición de línea (el piloto usaba prompt_toolkit con autocompletado de iniciativas y mdcat para /help). Contra el llama.cpp local del autor (Qwen2.5-0.5B, contexto de 4096 tokens) `asn --test` pasó 3 de 3 y `asn --test-mcp` falló en «continuación tras MCP» sin que el error diga qué respondió el modelo: conviene incluir el texto recibido (truncado y saneado) en ese mensaje. Una conversación completa con el contexto de este repositorio no cabe en 4096 tokens (la petición pesa 5847): hay que probar con un servidor de contexto mayor o con un repositorio pequeño. El MCP de SpecNative se descubre en este orden: --mcp-python/--mcp-script, .specnative/specnative_mcp.py, el global de install.py --global y, sólo en el piloto, la descarga verificada de un release (TASK-AGENTE-SPECNATIV-0037); en la máquina del autor no existen los dos primeros, de modo que `asn` de Rust necesita esos flags hasta que exista la 0037.
@@ -818,3 +819,37 @@ validation = ["make rust-check", "5 conversaciones contra Groq real sobre una co
 ```
 
 Una escritura aprobada reemplaza SPEC.md o TASKS.md completo, y se le pide al modelo el contenido completo. Con GPT-OSS en Groq y un SPEC de 12 KB, las 3 propuestas que se pidieron en la prueba de la TASK-AGENTE-SPECNATIV-0041 lo recortaron en un 83-85 % (de 9 secciones a 2) y 2 de 3 dejaron marcadores como «(resto del contenido original)»; aprobada una, la copia temporal perdió 175 líneas. El piloto Python tiene el mismo diseño y ninguna defensa, así que no es una regresión, pero el diseño es poco fiable con documentos grandes. En la 0041 se añadió un aviso antes de confirmar (tamaño, secciones y marcadores), que informa pero no impide. Diseñar un contrato por sección o por parche (por ejemplo, propose_change con la sección y su contenido, y que ASN componga el archivo), decidir si pasa por una DEC por tocar el contrato del piloto y de agent_mcp_server, y bloquear la aprobación de una propuesta que borre secciones sin que el usuario lo pida.
+
+### TASK-AGENTE-SPECNATIV-0043 - Rust: edición de línea y autocompletado en la sesión de asn
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0043"
+title = "Rust: edición de línea y autocompletado en la sesión de asn"
+state = "todo"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0036"]
+expected_files = []
+close_criteria = "La sesión de asn permite editar la línea, recorrer el historial y autocompletar iniciativas y comandos /."
+validation = ["make check", "prueba manual en terminal"]
+```
+
+El piloto usaba prompt_toolkit (historial con flechas, autocompletado difuso de iniciativas y de comandos /) y mdcat para /help. asn en Rust lee líneas sin edición. Evaluar rustyline o reedline y un render Markdown simple en terminal.
+
+### TASK-AGENTE-SPECNATIV-0044 - Rust: --test-mcp muestra qué respondió el modelo al fallar
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0044"
+title = "Rust: --test-mcp muestra qué respondió el modelo al fallar"
+state = "todo"
+priority = "p3"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0036"]
+expected_files = []
+close_criteria = "El mensaje de fallo de --test-mcp incluye la respuesta del modelo truncada y sin secretos."
+validation = ["make check"]
+```
+
+Cuando asn --test-mcp falla en «continuación tras MCP», el error no dice qué devolvió el modelo. Incluir el texto recibido, truncado y saneado (sin claves), para diagnosticar modelos pequeños o endpoints locales.

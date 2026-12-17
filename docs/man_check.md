@@ -6,9 +6,12 @@ tags: [referencia, asn, desarrollo]
 
 # check
 
-Ejecuta la suite de pruebas, la compilación y `git diff --check`.
+Ejecuta las pruebas, una compilación bloqueada y `git diff --check`.
 
 ```bash
 make check
 just check
 ```
+
+Equivale a `make rust-check`. `make ci` añade formato y clippy dentro del
+contenedor de CI.

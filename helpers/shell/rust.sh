@@ -3,7 +3,7 @@
 # Capa única de ejecución: Makefile y Justfile sólo delegan aquí.
 #
 # Contrato de flags:
-#   --goal build|test|lint|format|check|run|clean|help   Operación (obligatorio)
+#   --goal build|test|lint|format|check|install|run|clean|help   Operación (obligatorio)
 #   --manifest ruta/Cargo.toml                            Crate (por defecto source/backend/rust/asn)
 #   --release                                             Compila en modo release
 #   --workspace ruta                                      Raíz del repositorio
@@ -83,7 +83,20 @@ require_component() {
 
 case "$goal" in
     help)
-        echo "ASN en Rust (source/backend/rust/asn)"
+        echo "ASN (source/backend/rust/asn). Cada tarea existe también como rust-<tarea>."
+        echo "  build        Compilar los binarios (RUST_RELEASE=1 para release)"
+        echo "  test         Ejecutar las pruebas con Cargo.lock fijo"
+        echo "  check        Pruebas, compilación bloqueada y git diff --check"
+        echo "  install      Instalar asn, specnative-agent, asn-mcp y asn-agent-mcp en ~/.cargo/bin"
+        echo "  run          Ejecutar asn (argumentos tras --)"
+        echo "  clean        Limpiar target/"
+        echo "  rust-lint    cargo clippy con advertencias como errores"
+        echo "  rust-format  Verificar el formato con cargo fmt --check"
+        echo "  image / ci   Imagen de CI y CI en contenedor (formato, lint y pruebas)"
+        echo "  docs / serve Sitio de documentación"
+        echo "  man          Manual de una tarea: make man TARGET=<tarea>"
+        echo ""
+        echo "Alias rust-*:"
         echo "  rust-build   Compilar el binario asn (--release opcional)"
         echo "  rust-test    Ejecutar las pruebas con Cargo.lock fijo"
         echo "  rust-lint    cargo clippy con advertencias como errores"
@@ -110,6 +123,9 @@ case "$goal" in
         cargo test "${cargo_args[@]}" --locked
         cargo build "${cargo_args[@]}" --locked
         git diff --check
+        ;;
+    install)
+        cargo install --path "$(dirname "$manifest")" --locked
         ;;
     run)
         if (( ${#run_args[@]} > 0 )); then

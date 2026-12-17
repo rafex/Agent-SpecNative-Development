@@ -1,19 +1,19 @@
 # COMMANDS.md
 
-## Setup
+## Instalación
 
 ```bash
-make setup
-# o: just setup
+make install   # cargo install --locked: asn, specnative-agent, asn-mcp, asn-agent-mcp
+# o: just install
 ```
 
-`PYTHON_BOOTSTRAP` permite seleccionar otro Python compatible, por ejemplo:
-`make setup PYTHON_BOOTSTRAP=/opt/homebrew/bin/python3`.
+Requiere Rust estable (`cargo`) y el MCP de SpecNative del proyecto o el global
+del framework (`python3 install.py --global`).
 
 ## Desarrollo
 
 ```bash
-just run
+just run --repo .
 just batch
 ```
 
@@ -41,6 +41,9 @@ make man TARGET=rust-build
 # Las mismas tareas están en Just: just rust-test, just rust-run --repo .
 ```
 
+Las tareas genéricas (`build`, `test`, `check`, `install`, `run`, `clean`)
+son alias de las `rust-*`.
+
 El crate vive en `source/backend/rust/asn/`. `cargo install --path
 source/backend/rust/asn --locked` instala cuatro ejecutables en `~/.cargo/bin`:
 
@@ -51,8 +54,9 @@ source/backend/rust/asn --locked` instala cuatro ejecutables en `~/.cargo/bin`:
 | `asn-mcp` | Lanza el MCP de SpecNative del proyecto o el global del usuario |
 | `asn-agent-mcp` | El agente como servidor MCP por stdio (seis herramientas `agent_session_*`) |
 
-Si el piloto Python también está instalado (`~/.local/bin`), sus ejecutables
-tapan a los de Rust en el `PATH`: renómbralos (por ejemplo, `asn-py`).
+Si el piloto Python retirado sigue instalado (`~/.local/bin`, de `uv tool`),
+sus ejecutables tapan a los de Rust en el `PATH`: desinstálalo con
+`uv tool uninstall specnative-agent-pilot` o renombra sus enlaces.
 
 El MCP de SpecNative se busca en este orden: `--mcp-python`/`--mcp-script`,
 `.specnative/specnative_mcp.py` del proyecto y el global de
@@ -70,30 +74,19 @@ make ci CI_GOALS="rust-check"               # sólo las pruebas
 Podman es el runtime preferido; Docker se usa con un aviso. El workflow
 `.github/workflows/ci.yml` sólo invoca `make ci`.
 
-## Tests
+## Tests, lint y formato
 
 ```bash
-make test
-make compile
-make check
-
-# Las mismas tareas están disponibles con Just:
-just test
-just compile
-just check
-```
-
-## Lint y formato
-
-```bash
-make check
-# o: just check
+make test     # cargo test --locked
+make check    # pruebas + compilación bloqueada + git diff --check
+make ci       # formato, clippy y pruebas en el contenedor de CI
+# o: just test, just check, just ci
 ```
 
 ## Build
 
 ```bash
-make build
+make build                  # RUST_RELEASE=1 para release
 # o: just build
 ```
 
@@ -124,6 +117,6 @@ just man check
 
 ```text
 /template <nombre>  listar o solicitar explícitamente una plantilla
-/help               mostrar ayuda del piloto
+/help               mostrar la ayuda de la sesión
 /quit               cerrar la sesión
 ```

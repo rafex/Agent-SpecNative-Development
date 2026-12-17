@@ -10,8 +10,8 @@ updated_at    = "2026-12-15"
 replaces      = "none"
 related_tasks = ["TASK-CONTEXTO-EFICIEN-0001", "TASK-CONTEXTO-EFICIEN-0002", "TASK-CONTEXTO-EFICIEN-0003", "TASK-CONTEXTO-EFICIEN-0004", "TASK-CONTEXTO-EFICIEN-0005", "TASK-CONTEXTO-EFICIEN-0006"]
 related_decisions = ["DEC-0002"]
-artifacts     = ["../SpecNative-Development/tools/specnative_mcp.py", "../SpecNative-Development/Template-Project-Agents-AI/AGENTS.md", "pilot/src/specnative_pilot/mcp_server.py"]
-validation    = ["python3 measure_context.py", "pytest -q pilot/tests", "specnative validate"]
+artifacts     = ["../SpecNative-Development/tools/specnative_mcp.py", "../SpecNative-Development/Template-Project-Agents-AI/AGENTS.md"]
+validation    = ["python3 measure_context.py", "make check", "specnative validate"]
 ```
 
 ## Resumen

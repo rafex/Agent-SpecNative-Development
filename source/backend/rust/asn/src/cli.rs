@@ -537,7 +537,7 @@ async fn run_conversation<T: Terminal>(
         Ok(mcp) => Arc::new(mcp),
         Err(error) => {
             record(ctx, Failure::new("asn_cli", &error).model(&credentials.model), &config, Some(&credentials));
-            term.say(&format!("Error del piloto: {error}"));
+            term.say(&format!("Error de ASN: {error}"));
             return 2;
         }
     };
@@ -555,11 +555,11 @@ async fn run_conversation<T: Terminal>(
         Ok(code) => code,
         Err(error @ (ControllerError::Mcp(_) | ControllerError::Session(_) | ControllerError::Model(_))) => {
             record(ctx, Failure::new("asn_cli", &error).model(&credentials.model), &config, Some(&credentials));
-            term.say(&format!("Error del piloto: {error}"));
+            term.say(&format!("Error de ASN: {error}"));
             2
         }
         Err(error) => {
-            term.say(&format!("Error del piloto: {error}"));
+            term.say(&format!("Error de ASN: {error}"));
             2
         }
     }

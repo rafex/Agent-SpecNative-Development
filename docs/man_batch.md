@@ -6,8 +6,8 @@ tags: [referencia, asn, agente]
 
 # batch
 
-Inicia el CLI usando bloques pequeños de preguntas en lugar de una pregunta
-individual por turno.
+Inicia `asn` sobre este repositorio con preguntas agrupadas en bloques en lugar
+de una pregunta por turno (`--question-mode batch`).
 
 ```bash
 just batch

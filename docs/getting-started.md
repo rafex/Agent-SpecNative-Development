@@ -11,7 +11,9 @@ salta a [credenciales](#configurar-credenciales) y [primera sesión](#iniciar-el
 
 ## Requisitos
 
-- Python 3.11 o superior y `uv` para preparar el entorno del piloto.
+- Rust estable con `cargo` (https://rustup.rs) para compilar e instalar ASN.
+- El MCP de SpecNative: el del proyecto o el global del framework
+  (`python3 install.py --global`).
 - Un repositorio con contexto SpecNative válido.
 - Un endpoint compatible con la API de OpenAI, el nombre de un modelo y una
   credencial para ese endpoint.
@@ -22,14 +24,12 @@ salta a [credenciales](#configurar-credenciales) y [primera sesión](#iniciar-el
 Desde la raíz de este repositorio:
 
 ```bash
-make setup
 make install
 ```
 
-`make setup` crea el entorno local y sincroniza dependencias desde `uv.lock`.
-`make install` instala `asn`, `asn-agent-mcp` y `asn-mcp` como herramientas de
-usuario. Configura el directorio de instalación de uv en tu `PATH` si fuera
-necesario.
+`make install` compila e instala `asn`, `specnative-agent`, `asn-mcp` y
+`asn-agent-mcp` en `~/.cargo/bin` (`cargo install --locked`). Añade ese
+directorio a tu `PATH` si fuera necesario.
 
 ## Configurar credenciales
 
@@ -73,10 +73,8 @@ El esfuerzo de razonamiento se configura en `[agent].reasoning_effort` de
 `.specnative/agent.toml` o con `SPECNATIVE_AGENT_REASONING_EFFORT`; el valor de
 entorno tiene prioridad. ASN pasa el mismo valor al agente y a `asn --test`.
 Para GPT-OSS, ASN usa `low` si no hay override, sin depender del proveedor; los
-demás modelos conservan su valor predeterminado. Los demás modelos de Groq usan
-tool calling nativo. Sólo GPT-OSS en Groq usa una acción JSON estricta y despacho
-local, porque esa combinación evita mezclar Structured Outputs estrictos con
-tools nativas en una llamada.
+demás modelos conservan su valor predeterminado. Todos los modelos usan tool
+calling nativo.
 
 Para el modelo y endpoint, el entorno tiene prioridad sobre la configuración
 del proyecto y luego la global. Para la API key, ASN busca primero los secretos
@@ -97,7 +95,7 @@ Comprueba endpoint, modelo y credencial antes de iniciar el agente:
 asn --test
 ```
 
-Este comando envía una petición corta al proveedor con `curl` y no inicia el
+Este comando envía una petición corta al proveedor y no inicia el
 MCP ni la sesión interactiva. Comprueba que el proveedor devuelve una llamada a
 herramienta requerida, además de validar endpoint, modelo y credenciales. Puede
 consumir una pequeña cantidad de cuota.

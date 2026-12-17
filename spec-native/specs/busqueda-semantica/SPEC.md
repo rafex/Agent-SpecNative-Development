@@ -10,8 +10,8 @@ updated_at    = "2026-12-16"
 replaces      = "none"
 related_tasks = ["TASK-BUSQUEDA-SEMANT-0001", "TASK-BUSQUEDA-SEMANT-0002", "TASK-BUSQUEDA-SEMANT-0003", "TASK-BUSQUEDA-SEMANT-0004", "TASK-BUSQUEDA-SEMANT-0005", "TASK-BUSQUEDA-SEMANT-0006"]
 related_decisions = ["DEC-0004", "DEC-0005", "DEC-0003"]
-artifacts     = ["pilot/src/specnative_pilot/vectors.py", "pilot/src/specnative_pilot/history.py", "pilot/src/specnative_pilot/project_index.py", "pilot/src/specnative_pilot/resources/sql/index/", "docs/sqlite-contract.md"]
-validation    = ["pytest -q pilot/tests", "specnative validate"]
+artifacts     = ["source/backend/rust/asn/src/vectors.rs", "source/backend/rust/asn/src/history_vectors.rs", "source/backend/rust/asn/src/project_index.rs", "source/backend/rust/asn/resources/sql/index/", "docs/sqlite-contract.md"]
+validation    = ["make check", "specnative validate"]
 ```
 
 ## Resumen

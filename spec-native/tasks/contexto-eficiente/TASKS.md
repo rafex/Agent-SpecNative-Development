@@ -229,4 +229,3 @@ completion_evidence = ["Framework, rama feat/contexto-por-niveles: commits b6159
 ```
 
 Entregar CONV-0001 (no duplicar código) como artefacto real del template, con su fila de índice y su ruta en el instalador. Al generarla aparecieron dos defectos del generador del MCP, corregidos en su origen: el índice añadía una segunda tabla en cada refresco cuando hay texto entre el encabezado y la tabla (afectaba a DECISIONS, ARCHITECTURE y CONVENTIONS de todo proyecto nuevo), y los nombres de archivo perdían los acentos y se cortaban a media palabra.
-

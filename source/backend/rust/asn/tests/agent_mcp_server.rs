@@ -90,7 +90,11 @@ async fn the_server_offers_the_six_tools_and_its_instructions() {
     assert_eq!(names, TOOLS);
     let info = client.peer().peer_info().expect("información del servidor");
     assert_eq!(info.instructions.as_deref(), Some(INSTRUCTIONS));
-    assert_eq!(info.server_info.as_ref().map(|s| s.name.as_str()), Some("asn-agent"), "el nombre del piloto");
+    assert_eq!(
+        info.server_info.as_ref().map(|s| s.name.as_str()),
+        Some("asn-agent"),
+        "el nombre que ya conocen los clientes"
+    );
 }
 
 #[tokio::test]

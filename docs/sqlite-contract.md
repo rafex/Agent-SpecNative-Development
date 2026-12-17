@@ -22,10 +22,9 @@ nadie los copia, todos los leen.
 - El directorio se crea con permisos `0700` y los archivos con `0600`, cuando el
   sistema lo permite.
 - Ambos archivos están fuera de Git.
-- Los esquemas viven en `pilot/src/specnative_pilot/resources/sql/<base>/`,
-  con archivos `NNNN_nombre.sql`. En Rust se pueden embeber con `include_str!`
-  o leer del paquete; lo que no se permite es copiarlos a otro sitio y
-  mantenerlos a mano.
+- Los esquemas viven en `source/backend/rust/asn/resources/sql/<base>/`, con
+  archivos `NNNN_nombre.sql`, y se embeben en el binario con `include_str!`. No
+  se copian a otro sitio ni se mantienen a mano en otra parte.
 
 ## Algoritmo de migración
 
@@ -63,15 +62,12 @@ Las columnas esperadas se leen del propio `0001`; no existe una segunda lista.
 
 ## Esquema vigente
 
-Se genera con `describe_schema()` aplicando las migraciones a una base vacía. Una
-implementación en Rust debe obtener **exactamente** el mismo listado: mismas
-tablas, columnas, tipos, `NOT NULL`, `DEFAULT`, claves primarias, restricciones
-`UNIQUE`, vistas e índices. Una prueba del repositorio falla si este bloque y los
-`.sql` dejan de coincidir; para regenerarlo:
-
-```bash
-python -c "from specnative_pilot.database import describe_schema, schema_directory as d; print(describe_schema(d('memory')))"
-```
+Se genera con `describe_schema()` (`source/backend/rust/asn/src/database.rs`)
+aplicando las migraciones a una base vacía: tablas, columnas, tipos, `NOT NULL`,
+`DEFAULT`, claves primarias, restricciones `UNIQUE`, vistas e índices. La prueba
+`the_schema_matches_what_the_contract_publishes` falla si este bloque y los
+`.sql` dejan de coincidir; al añadir una migración, copia aquí el valor `left`
+que muestra esa prueba.
 
 ### `memory`
 

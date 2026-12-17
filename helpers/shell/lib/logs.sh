@@ -3,7 +3,7 @@
 resolve_log_file() {
     local requested="$1"
     local project_name="$2"
-    local script_name="${3:-pilot}"
+    local script_name="${3:-asn}"
     local timestamp
 
     if [[ -n "$requested" ]]; then

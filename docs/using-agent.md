@@ -54,13 +54,10 @@ cambiar el mensaje y `/skip` lo descarta. Hasta resolverlo, ASN rechaza mensajes
 nuevos para preservar el orden de la conversación.
 GPT-OSS se detecta por la familia del modelo, no por el proveedor. ASN reduce
 por defecto `reasoning_effort` a `low` y conserva el historial entre llamadas.
-En Groq, donde strict Structured Outputs y native tool calling no se pueden
-combinar en una solicitud, ASN pide un sobre JSON estricto que nombra una
-herramienta permitida y contiene sus argumentos JSON; después smolagents
-despacha localmente esa herramienta. No se envía `tools` junto al schema. En
-otros endpoints GPT-OSS usa tool calling nativo hasta confirmar soporte de
-Structured Outputs. Todas las rutas limitan la ejecución al catálogo local y
-no ejecutan herramientas en paralelo.
+Todos los modelos, también GPT-OSS en Groq, usan tool calling nativo limitado al
+catálogo de herramientas de lectura. Si Groq rechaza una llamada de herramienta
+mal formada (`tool_use_failed`) o limita la velocidad (HTTP 429), ASN reintenta
+el turno hasta tres veces y avisa de cada reintento.
 
 Groq [documenta tool use en todos sus modelos alojados](https://console.groq.com/docs/tool-use/overview).
 Configura cualquier ID de chat del catálogo con `asn --auth` o
@@ -70,16 +67,13 @@ verifica que el modelo escogido devuelva el tool call requerido. El listado del
 endpoint puede contener modelos de modalidades que no sirven como modelo
 conversacional.
 
-ASN usa tool calling nativo para los modelos Groq distintos de GPT-OSS. Sólo
-GPT-OSS en Groq recibe `include_reasoning=false` y el flujo JSON estructurado
-con despacho local; `service_tier=auto` se envía por defecto para todos los
-modelos Groq. `[agent].service_tier` permite seleccionar `auto`, `on_demand`,
+Sólo GPT-OSS en Groq recibe `include_reasoning=false`; `service_tier=auto` se
+envía por defecto para todos los modelos Groq. `[agent].service_tier` permite seleccionar `auto`, `on_demand`,
 `flex` o `performance`. Las instrucciones y el catálogo de herramientas
 permanecen en el prefijo estable del prompt y el mensaje/contexto variable va
 al final para aprovechar el prompt caching automático. SQLite registra tokens
 de entrada/salida y tokens de prompt cacheados cuando el proveedor los informa.
-Consulta la documentación de [Structured Outputs](https://console.groq.com/docs/structured-outputs),
-[Prompt Caching](https://console.groq.com/docs/prompt-caching), [Tool Use](https://console.groq.com/docs/tool-use/overview)
+Consulta la documentación de [Prompt Caching](https://console.groq.com/docs/prompt-caching), [Tool Use](https://console.groq.com/docs/tool-use/overview)
 y [Service Tiers](https://console.groq.com/docs/service-tiers).
 
 Con un servidor local (por ejemplo `llama.cpp` en `http://127.0.0.1:8080/v1`) y un
@@ -87,8 +81,7 @@ modelo con razonamiento, `[agent].enable_thinking = false` (o
 `SPECNATIVE_AGENT_ENABLE_THINKING=false`) añade
 `chat_template_kwargs: {"enable_thinking": false}` a cada petición, tanto del
 agente como de `asn --test`, para que responda dentro del límite de tokens. Sin
-definir no se envía nada. Esta opción sólo existe en el `asn` de Rust
-(`source/backend/rust/asn/`); el piloto de Python la ignora.
+definir no se envía nada.
 
 Cada sesión escribe un eval JSONL bajo una carpeta privada del directorio
 temporal del sistema. La CLI muestra la ruta al iniciar; `agent_session_start`

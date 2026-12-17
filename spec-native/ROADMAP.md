@@ -2,16 +2,16 @@
 
 ## Ahora
 
-- Migrar ASN a Rust con Rig + rmcp hasta alcanzar paridad con el piloto (DEC-0007).
-- Validar la experiencia del agente con el piloto Python y `smolagents`.
+- Estabilizar ASN en Rust (Rig + rmcp, DEC-0007); el piloto Python se retiró (DEC-0009).
+- Escrituras por sección para no reemplazar documentos enteros (TASK-AGENTE-SPECNATIV-0042).
 - Completar el flujo idea → preguntas → propuesta → confirmación → SPEC.md/TASKS.md.
 - Garantizar que las plantillas sólo se apliquen mediante `/template <nombre>`.
-- Medir el piloto con escenarios reproducibles y validar la integración MCP.
+- Medir el agente con escenarios reproducibles y validar la integración MCP.
 
 ## Después
 
-- Analizar resultados del piloto y estabilizar el contrato de propuestas.
-- Implementar el agente de producción en Rust con Rig + rmcp en `source/backend/rust/asn/` (DEC-0007).
+- Descargar un release verificado del MCP cuando no haya uno local ni global (TASK-AGENTE-SPECNATIV-0037).
+- Estabilizar el contrato de propuestas con los resultados reales.
 - Conservar el mismo flujo de preguntas, permisos, plantillas y documentos.
 
 ## Más adelante

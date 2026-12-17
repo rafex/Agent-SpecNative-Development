@@ -3,21 +3,21 @@
 state = "in_progress"
 agent = "claude"
 initiative = "agente-specnative"
-task = "TASK-AGENTE-SPECNATIV-0036"
-intent = "Migrar ASN a Rust con Rig y rmcp (DEC-0007). Hechas 0002, 0030–0035 y 0038–0041: asn, asn-mcp, specnative-agent y asn-agent-mcp existen en Rust con el contrato del piloto. Siguiente: paridad, CI y retiro de pilot/."
-last_updated = "2026-12-17T01:16:25Z"
+task = "TASK-AGENTE-SPECNATIV-0042"
+intent = "ASN es sólo Rust (DEC-0007, DEC-0009): asn, specnative-agent, asn-mcp y asn-agent-mcp con CI en contenedor. Siguiente: escrituras por sección."
+last_updated = "2026-12-17T15:16:48Z"
 +++
 
 # Active Session
 
 ## Current state
 
-Migrar ASN a Rust con Rig y rmcp (DEC-0007). Hechas 0002, 0030–0035 y 0038–0041: asn, asn-mcp, specnative-agent y asn-agent-mcp existen en Rust con el contrato del piloto. Siguiente: paridad, CI y retiro de pilot/.
+ASN es sólo Rust (DEC-0007, DEC-0009): asn, specnative-agent, asn-mcp y asn-agent-mcp con CI en contenedor. Siguiente: escrituras por sección.
 
 ## Next steps
 
-1. TASK-0036 paridad, cargo en CI, docs, mover los .sql fuera de pilot/ y retirar pilot/. 2. TASK-0037 proveedor remoto del MCP (release verificado). 3. TASK-0042 escrituras por sección (p1). 4. Instalar los binarios nuevos y quitar del PATH los del piloto.
+1. TASK-0042 escrituras por sección (el modelo trunca documentos enteros). 2. TASK-0037 release verificado del MCP. 3. Edición de línea y mensaje de --test-mcp (tareas nuevas).
 
 ## Context for next agent
 
-asn-agent-mcp sólo habla stdio (sse se rechaza). Los .sql se embeben del piloto con include_str!: moverlos antes de retirar pilot/. Un documento aprobado se reemplaza entero y el modelo debe reproducirlo: hay una advertencia informativa y la solución real es la 0042. ~/.cargo/bin/asn es una compilación antigua; ~/.local/bin/{asn-mcp,specnative-agent,asn-agent-mcp} son del piloto y tapan a los de Rust. clippy y rustfmt siguen sin instalar.
+make ci requiere podman o docker; el workflow de GitHub sólo corre en PR y main. Las pruebas con MCP real usan .specnative/.venv/bin/python (con mcp) y ../SpecNative-Development/tools/specnative_mcp.py. ~/.local/bin/*-py son enlaces del piloto instalado con uv tool.

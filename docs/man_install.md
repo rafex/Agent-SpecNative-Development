@@ -6,20 +6,22 @@ tags: [referencia, asn, instalacion]
 
 # install
 
-Instala `asn`, `asn-mcp` y `asn-agent-mcp` como herramientas de `uv`, sin
-activar un entorno virtual. Para desarrollo usa `make setup`; esta receta no
-instala comandos globales.
+Instala `asn`, `specnative-agent`, `asn-mcp` y `asn-agent-mcp` en
+`~/.cargo/bin` con `cargo install --path source/backend/rust/asn --locked`.
 
 ```bash
 make install
+just install
 ```
 
-Por defecto instala en `~/.local/bin`; una ejecución con `sudo` instala en
-`/usr/local/bin`. Para pruebas se puede usar `make install BIN_DIR=/tmp/asn-bin`.
+`~/.cargo/bin` debe estar en el `PATH`. Si el piloto Python retirado sigue instalado
+(`~/.local/bin/asn`, de `uv tool`), sus ejecutables tienen prioridad cuando
+`~/.local/bin` va antes en el `PATH`: desinstálalo con
+`uv tool uninstall specnative-agent-pilot` o renombra sus enlaces.
 
-La actualización del MCP se realiza al ejecutar `asn` o `asn-mcp`, fuera del
-entorno administrado por `uv`; no es necesario reinstalar ASN para cada release
-de SpecNative.
+ASN usa el MCP del framework: el del proyecto (`.specnative/specnative_mcp.py`)
+o el global que instala `python3 install.py --global`. Actualizar el framework
+no requiere reinstalar ASN.
 
 Para integrar un proyecto con Codex, Claude y OpenCode sin usar Just:
 
