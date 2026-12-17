@@ -290,12 +290,12 @@ impl<C: Connector> SessionManager<C> {
         }
     }
 
-    pub async fn approve(&self, session_id: &str, token: &str) -> Result<Value, String> {
+    pub async fn approve(&self, session_id: &str, token: &str, confirm_deletions: bool) -> Result<Value, String> {
         let (session, meta) = match self.entry(session_id) {
             Ok(found) => found,
             Err(error) => return self.outcome("agent_mcp_approve", session_id, None, error, true),
         };
-        match session.approve(token).await {
+        match session.approve_with(token, confirm_deletions).await {
             Ok(response) => Ok(to_value(&response)),
             // Una escritura fallida (MCP, disco) deja la propuesta pendiente y se informa como estado.
             Err(error) => self.outcome("agent_mcp_approve", session_id, Some(&meta), error, true),

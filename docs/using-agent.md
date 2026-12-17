@@ -143,17 +143,47 @@ En el flujo MCP normal, usa `asn-agent` y sigue este ciclo:
    el token de aprobación. Espera una instrucción explícita del usuario.
 4. Con aprobación, llama `agent_session_approve`; con rechazo, llama
    `agent_session_reject`. No envíes otro mensaje mientras haya una propuesta
-   pendiente.
+   pendiente. Si la propuesta trae `removed_sections`, sólo se aplica con
+   `confirm_deletions: true`, y sólo debes enviarlo si el usuario pidió o
+   confirmó expresamente eliminar esas secciones.
 5. Usa `agent_session_status` para consultar la sesión y
    `agent_session_close` al terminar.
 
 Al aprobar una propuesta, ASN usa el MCP del proyecto si expone todas las tools
-de escritura requeridas. Si faltan, ejecuta el MCP incluido con ASN sólo para
-esa operación ya aprobada; ese fallback no se ofrece al modelo. ASN devuelve el
-resultado de `validate` y `health_check`. Si la escritura falla, la propuesta
+de escritura requeridas. Si faltan, abre el MCP de SpecNative con
+`--enable-write-tools` sólo para esa operación ya aprobada; esas herramientas
+nunca se ofrecen al modelo. ASN devuelve el resultado de `validate` y
+`health_check`. Si la escritura falla, la propuesta
 queda pendiente y puede reintentarse con `/approve` o descartarse con `/reject`
 en CLI (o `agent_session_approve`/`agent_session_reject` en MCP). Revisa la
 evidencia y los archivos reportados.
+
+## Propuestas por sección
+
+Cuando SPEC.md o TASKS.md ya existen, el agente propone sólo la sección que
+cambia y ASN compone el documento a partir del archivo actual, de modo que el
+modelo nunca tiene que reproducir el resto. Cada propuesta de `propose_change`
+indica la sección por su título exacto (o el identificador de una tarea) y un
+modo:
+
+| Modo | Efecto |
+| --- | --- |
+| `append` | Añade el texto al final de la sección; el texto existente no se toca. |
+| `replace` | Reemplaza la sección por el texto propuesto. |
+| `delete` | Quita la sección y sus subsecciones. |
+
+`section: complete` reemplaza el documento entero y se reserva para crear uno
+nuevo. Una sección que no existe se añade al final y la revisión lo dice. En la
+revisión, la CLI muestra sólo la sección propuesta y los avisos:
+
+- un reemplazo que reduce mucho la sección o el documento, o que contiene marcas
+  como «resto sin cambios»;
+- las secciones que desaparecerían (`removed_sections` en MCP).
+
+Una propuesta que elimina secciones exige una segunda confirmación: en la CLI hay
+que escribir `eliminar` (un «s» no basta) y en MCP `agent_session_approve`
+necesita `confirm_deletions: true`; sin ella responde con `status: error` y la
+propuesta sigue pendiente.
 
 ## Plantillas
 

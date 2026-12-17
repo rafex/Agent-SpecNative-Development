@@ -3,21 +3,21 @@
 state = "in_progress"
 agent = "claude"
 initiative = "agente-specnative"
-task = "TASK-AGENTE-SPECNATIV-0042"
-intent = "ASN es sólo Rust (DEC-0007, DEC-0009): asn, specnative-agent, asn-mcp y asn-agent-mcp con CI en contenedor. Siguiente: escrituras por sección."
-last_updated = "2026-12-17T15:16:48Z"
+task = "TASK-AGENTE-SPECNATIV-0037"
+intent = "ASN es sólo Rust y propone por sección (DEC-0010): añadir una línea a un SPEC de 12 KB ya no pierde contenido con GPT-OSS en Groq. Siguiente: descarga verificada del MCP."
+last_updated = "2026-12-17T15:41:17Z"
 +++
 
 # Active Session
 
 ## Current state
 
-ASN es sólo Rust (DEC-0007, DEC-0009): asn, specnative-agent, asn-mcp y asn-agent-mcp con CI en contenedor. Siguiente: escrituras por sección.
+ASN es sólo Rust y propone por sección (DEC-0010): añadir una línea a un SPEC de 12 KB ya no pierde contenido con GPT-OSS en Groq. Siguiente: descarga verificada del MCP.
 
 ## Next steps
 
-1. TASK-0042 escrituras por sección (el modelo trunca documentos enteros). 2. TASK-0037 release verificado del MCP. 3. Edición de línea y mensaje de --test-mcp (tareas nuevas).
+1. TASK-0037 release verificado del MCP. 2. TASK-0043 edición de línea y autocompletado. 3. TASK-0044 respuesta del modelo en el fallo de --test-mcp.
 
 ## Context for next agent
 
-make ci requiere podman o docker; el workflow de GitHub sólo corre en PR y main. Las pruebas con MCP real usan .specnative/.venv/bin/python (con mcp) y ../SpecNative-Development/tools/specnative_mcp.py. ~/.local/bin/*-py son enlaces del piloto instalado con uv tool.
+Las pruebas reales con Groq usan la copia temporal del repositorio en el scratchpad (groqrepo) y la configuración del usuario; nunca el repositorio real. El modelo pide confirmación por chat antes de borrar: en guiones, incluye la confirmación en el mensaje.

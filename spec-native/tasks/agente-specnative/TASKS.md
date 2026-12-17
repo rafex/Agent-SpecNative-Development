@@ -808,7 +808,7 @@ El piloto, sobre Groq con GPT-OSS, evitaba las herramientas nativas con un sobre
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0042"
 title = "Escrituras por sección: una propuesta no debe obligar al modelo a reescribir el documento entero"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
@@ -816,6 +816,7 @@ dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
 expected_files = []
 close_criteria = "Con un SPEC de 12 KB y GPT-OSS en Groq, añadir una línea a una sección no pierde ninguna otra sección en 5 de 5 intentos, y una propuesta que elimina secciones requiere confirmación explícita."
 validation = ["make rust-check", "5 conversaciones contra Groq real sobre una copia temporal del repositorio"]
+completion_evidence = ["make check y make ci (rustfmt, clippy -D warnings, pruebas en Podman) pasan con 261 pruebas. src/domain/proposal.rs compone por sección (append, replace, delete; títulos de cualquier nivel fuera de bloques de código; tareas por identificador; ambigüedad devuelta al modelo como error de herramienta) y calcula removed_sections; propose_change lee el documento actual del disco. Groq real (openai/gpt-oss-120b) sobre una copia temporal con el SPEC de 12 530 bytes y 9 secciones, pidiendo añadir un riesgo a «Dependencias y riesgos»: primera versión (sólo replace) 5/5 conservaron las 9 secciones pero 1/5 borró 5 viñetas de la propia sección; con mode=append, 2 tandas de 5/5 con diff +1/-0, 12 616 bytes y 9 secciones. Eliminación: pidiendo quitar «Plan de validación», el modelo usó mode=delete; respondiendo «s» y «no» no se escribió nada; con «eliminar» se quitaron sólo esas 9 líneas y quedaron 8 secciones. En MCP, agent_session_approve sin confirm_deletions responde status error y la propuesta sigue pendiente (prueba con cliente rmcp). Además: aviso cuando un reemplazo reduce una sección por debajo del 70 % (sin contar espacios), aviso de sección nueva, textos de la CLI corregidos («ASN iniciado», sin «MCP incluido con ASN»), docs (using-agent, SKILL.md) y DEC-0010."]
 ```
 
 Una escritura aprobada reemplaza SPEC.md o TASKS.md completo, y se le pide al modelo el contenido completo. Con GPT-OSS en Groq y un SPEC de 12 KB, las 3 propuestas que se pidieron en la prueba de la TASK-AGENTE-SPECNATIV-0041 lo recortaron en un 83-85 % (de 9 secciones a 2) y 2 de 3 dejaron marcadores como «(resto del contenido original)»; aprobada una, la copia temporal perdió 175 líneas. El piloto Python tiene el mismo diseño y ninguna defensa, así que no es una regresión, pero el diseño es poco fiable con documentos grandes. En la 0041 se añadió un aviso antes de confirmar (tamaño, secciones y marcadores), que informa pero no impide. Diseñar un contrato por sección o por parche (por ejemplo, propose_change con la sección y su contenido, y que ASN componga el archivo), decidir si pasa por una DEC por tocar el contrato del piloto y de agent_mcp_server, y bloquear la aprobación de una propuesta que borre secciones sin que el usuario lo pida.

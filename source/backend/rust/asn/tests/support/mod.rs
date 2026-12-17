@@ -164,6 +164,18 @@ pub fn propose(id: &str, document: &str, content: &str) -> MockTurn {
     )
 }
 
+/// `propose_change` de una sola sección.
+pub fn propose_section(id: &str, document: &str, section: &str, content: &str) -> MockTurn {
+    MockTurn::tool_call(
+        id,
+        "propose_change",
+        json!({"document": document, "section": section, "content": content, "rationale": "porque sí"}),
+    )
+}
+
+/// Un SPEC.md con cuatro secciones para las pruebas de propuestas por sección.
+pub const SECTIONED_SPEC: &str = "# SPEC.md\n\n## Resumen\n\nTexto.\n\n## Alcance\n\n- uno\n\n## Riesgos\n\n- tres\n\n## Validación\n\n- make check\n";
+
 pub fn two_proposals() -> Vec<MockTurn> {
     vec![
         propose("c1", "spec", "# SPEC nuevo"),

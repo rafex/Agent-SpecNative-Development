@@ -137,11 +137,11 @@ async fn a_proposal_needs_the_token_and_writes_only_after_approval() {
     assert_eq!((pending["status"].as_str(), pending["pending"].as_bool()), (Some("approval_required"), Some(true)));
     assert_eq!(pending["approval_token"], token.as_str());
 
-    let wrong = f.manager.approve(&id, "token-equivocado").await.unwrap();
+    let wrong = f.manager.approve(&id, "token-equivocado", false).await.unwrap();
     assert_eq!(wrong["status"], "error");
     assert!(f.connector.calls.lock().unwrap().iter().all(|(name, _)| !name.starts_with("write_")));
 
-    let applied = f.manager.approve(&id, &token).await.unwrap();
+    let applied = f.manager.approve(&id, &token, false).await.unwrap();
     assert_eq!(applied["status"], "applied", "{applied}");
     let writes: Vec<String> =
         f.connector.calls.lock().unwrap().iter().map(|(n, _)| n.clone()).filter(|n| n.starts_with("write_")).collect();
@@ -167,7 +167,7 @@ async fn an_unknown_session_is_an_error_status_and_the_failure_is_logged_with_th
         ("agent_mcp_status", f.manager.status("nada")),
         ("agent_mcp_reject", f.manager.reject("nada", "t")),
         ("agent_mcp_close", f.manager.close("nada").await),
-        ("agent_mcp_approve", f.manager.approve("nada", "t").await),
+        ("agent_mcp_approve", f.manager.approve("nada", "t", false).await),
     ] {
         let value = result.unwrap();
         assert_eq!(

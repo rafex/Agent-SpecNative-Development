@@ -9,13 +9,15 @@ use std::sync::Arc;
 
 use crate::agent::AgentError;
 use crate::config::{Config, effective_reasoning_effort};
+use crate::domain::ChangeMode;
 use crate::failure_log::{Failure, FailureLog};
 use crate::history::History;
 use crate::mcp::{Connector, SpecNativeMcp, no_arguments};
 use crate::model::{BuiltModel, ModelError};
 use crate::ports::{McpError, McpPort};
 use crate::session::{
-    Action, AgentSession, SessionError, SessionResponse, Status, required_tools_for, validation_passed, value_text,
+    Action, AgentSession, SessionError, SessionResponse, Status, deletion_notice, required_tools_for,
+    validation_passed, value_text,
 };
 
 pub const PROPOSAL_PREVIEW_CHARS: usize = 3000;
@@ -146,6 +148,13 @@ impl<T: Terminal> Controller<T> {
             .is_some_and(|answer| matches!(answer.trim().to_lowercase().as_str(), "s" | "si" | "sí" | "y" | "yes"))
     }
 
+    /// La eliminación de secciones se confirma escribiendo la palabra, no con un «s» rápido.
+    fn confirm_deletions(&mut self) -> bool {
+        self.term
+            .read_line("Para eliminar esas secciones escribe «eliminar» (cualquier otra respuesta la rechaza): ")
+            .is_some_and(|answer| answer.trim().eq_ignore_ascii_case("eliminar"))
+    }
+
     fn record(&self, failure: Failure<'_>) {
         let failure = failure.api_key(self.api_key.as_deref()).endpoint(self.config.api_base.as_deref());
         self.failures.record(&failure);
@@ -246,7 +255,7 @@ impl<T: Terminal> Controller<T> {
         if let Some(path) = session.eval_log_path() {
             self.say(&format!("Eval de llamadas al modelo: {}", path.display()));
         }
-        self.say("Piloto SpecNative iniciado. Usa /help para ayuda o /quit (también /exit) para cerrar ASN.");
+        self.say("ASN iniciado. Usa /help para ayuda o /quit (también /exit) para cerrar ASN.");
         let code = self.conversation(&session, &model_id).await;
         session.close().await;
         code
@@ -350,11 +359,25 @@ para descartarla.",
             }
             for proposal in result.proposals.iter().flatten() {
                 self.say(&format!("\n[{}/{}] {}", proposal.document.as_str(), proposal.section, proposal.rationale));
-                self.say(&proposal.content.chars().take(PROPOSAL_PREVIEW_CHARS).collect::<String>());
-                if proposal.content.chars().count() > PROPOSAL_PREVIEW_CHARS {
+                if proposal.change.is_some() {
+                    let line = match proposal.mode {
+                        _ if proposal.new_section => {
+                            format!("Añade la sección nueva «{}» al final del documento.", proposal.section)
+                        }
+                        ChangeMode::Append => format!("Añade al final de la sección «{}».", proposal.section),
+                        ChangeMode::Replace => format!("Reemplaza sólo la sección «{}».", proposal.section),
+                        ChangeMode::Delete => format!("Elimina la sección «{}».", proposal.section),
+                    };
+                    self.say(&format!("{line} El resto del documento se conserva."));
+                }
+                let preview = proposal.preview();
+                if !preview.trim().is_empty() {
+                    self.say(&preview.chars().take(PROPOSAL_PREVIEW_CHARS).collect::<String>());
+                }
+                if preview.chars().count() > PROPOSAL_PREVIEW_CHARS {
                     self.say(&format!(
                         "[… vista previa: se muestran {PROPOSAL_PREVIEW_CHARS} de {} caracteres …]",
-                        proposal.content.chars().count()
+                        preview.chars().count()
                     ));
                 }
                 for warning in proposal.replacement_warnings(&self.config.repo) {
@@ -364,10 +387,12 @@ para descartarla.",
             let Some(token) = result.approval_token.clone() else { continue };
             approval_token = Some(token.clone());
             let backend = self.announce_backend(session, &result);
-            self.say(&format!(
-                "Al aprobar, ASN usará: {backend}. Si no ofrece escritura, usará el MCP incluido con ASN."
-            ));
-            if self.confirm("¿Confirmar la propuesta?") {
+            self.say(&format!("Al aprobar, ASN usará: {backend}."));
+            let deletions = deletion_notice(result.proposals.as_deref().unwrap_or_default());
+            if let Some(text) = &deletions {
+                self.say(&format!("⚠ {text}"));
+            }
+            if self.confirm("¿Confirmar la propuesta?") && (deletions.is_none() || self.confirm_deletions()) {
                 if self.apply(session, &token, model_id).await {
                     approval_token = None;
                 } else {
@@ -389,7 +414,8 @@ para descartarla.",
 
     /// Aplica la propuesta pendiente; `false` si falló y debe seguir pendiente.
     async fn apply<C: Connector>(&mut self, session: &AgentSession<C>, token: &str, model_id: &str) -> bool {
-        match session.approve(token).await {
+        // Sólo se llega aquí con la propuesta confirmada, incluida la eliminación de secciones si la había.
+        match session.approve_with(token, true).await {
             Ok(applied) => {
                 self.say(&applied.text);
                 self.say(applied.validation.as_deref().unwrap_or_default());

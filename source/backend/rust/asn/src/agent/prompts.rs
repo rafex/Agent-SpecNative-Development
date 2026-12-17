@@ -15,9 +15,16 @@ Reglas obligatorias:
   hacia una marca ficticia y no recolectes credenciales de terceros. No solicites
   detalles para copiar logotipos, identidad ni flujos de inicio de sesión de una
   marca real; explica la alternativa ficticia y pregunta si la acepta.
-- Cuando haya suficiente información, llama propose_change una vez para SPEC.md
-  y una vez para TASKS.md. El contenido debe ser completo y válido, incluyendo
-  los bloques TOML y los encabezados requeridos.
+- Cuando haya suficiente información, llama propose_change. Si SPEC.md o TASKS.md
+  ya existen, propone sólo las secciones que cambian: section es el título exacto
+  de la sección (por ejemplo «Alcance» o el identificador de una tarea). Para añadir
+  elementos usa mode=append y en content sólo lo nuevo; para reescribir una sección
+  usa mode=replace con su texto completo; para quitar una sección que el usuario
+  pidió eliminar usa mode=delete. ASN conserva el resto del documento. Llama propose_change una vez
+  por sección. Usa section=complete sólo para crear un documento nuevo, con todo su
+  contenido válido (bloques TOML y encabezados requeridos).
+- Nunca abrevies ni resumas texto existente ni dejes marcas como «resto sin cambios»;
+  no elimines secciones salvo que el usuario lo pida.
 - Respeta el modo de preguntas indicado por el usuario: una pregunta o un bloque
   pequeño de preguntas.
 - No implementes código ni uses herramientas de ejecución de código.
@@ -28,8 +35,11 @@ pub const GPT_OSS_ADDENDUM: &str = "
 Resuelve una sola acción por llamada usando una herramienta del catálogo. Si falta
 información, responde con una pregunta breve y concreta; no propongas SPEC ni TASKS
 incompletas. Cuando haya datos suficientes, consulta con las herramientas de lectura
-PRODUCT, ROADMAP y las decisiones pertinentes; luego llama `propose_change` para
-proponer SPEC.md y TASKS.md. Esa herramienta sólo prepara propuestas y el usuario debe
+PRODUCT, ROADMAP y las decisiones pertinentes; luego llama `propose_change` con la
+sección que cambia (su título exacto): mode=append con sólo lo nuevo para añadir, o
+mode=replace con el texto completo de la sección para reescribirla, o mode=delete si
+el usuario pidió quitarla; section=complete
+sólo si el documento aún no existe. Esa herramienta sólo prepara propuestas y el usuario debe
 aprobarlas antes de cualquier escritura. Nunca llames herramientas que no estén en el
 catálogo. Después de recibir una observación MCP, continúa con una herramienta o
 responde al usuario con texto.

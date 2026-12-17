@@ -216,3 +216,37 @@ async fn a_long_proposal_says_that_the_preview_is_cut() {
     h.run(vec![propose("c1", "spec", &long), MockTurn::text("Revisa.")], Some("demo"), false).await.unwrap();
     assert!(h.output().contains("vista previa: se muestran 3000 de "), "{}", h.output());
 }
+
+#[tokio::test]
+async fn a_section_proposal_shows_only_the_change_and_keeps_the_rest_on_approval() {
+    let mut h = Harness::new(&["añade un riesgo", "s", "/quit"], &["demo"]).await;
+    std::fs::write(h._repo.path().join("spec-native/specs/demo/SPEC.md"), SECTIONED_SPEC).unwrap();
+    h.run(
+        vec![propose_section("c1", "spec", "Riesgos", "- tres\n- cuatro"), MockTurn::text("Revisa.")],
+        Some("demo"),
+        false,
+    )
+    .await
+    .unwrap();
+    let out = h.output();
+    assert!(out.contains("Reemplaza sólo la sección «Riesgos». El resto del documento se conserva."), "{out}");
+    assert!(!out.contains("## Alcance"), "la vista previa es sólo la sección: {out}");
+    assert!(!out.contains("eliminar"), "no elimina nada: {out}");
+    assert_eq!(h.writes(), ["write_spec"]);
+}
+
+#[tokio::test]
+async fn deleting_sections_needs_the_word_and_a_plain_yes_is_not_enough() {
+    let shorter = "# SPEC.md\n\n## Resumen\n\nTexto.\n";
+    for (answer, written) in [("s", false), ("eliminar", true)] {
+        let mut h = Harness::new(&["resume el SPEC", "s", answer, "/quit"], &["demo"]).await;
+        std::fs::write(h._repo.path().join("spec-native/specs/demo/SPEC.md"), SECTIONED_SPEC).unwrap();
+        h.run(vec![propose("c1", "spec", shorter), MockTurn::text("Revisa.")], Some("demo"), false).await.unwrap();
+        let out = h.output();
+        assert!(
+            out.contains("eliminaría secciones del documento actual (SPEC.md: «Alcance», «Riesgos», «Validación»)"),
+            "{out}"
+        );
+        assert_eq!(h.writes().len(), usize::from(written), "respuesta {answer:?}: {out}");
+    }
+}

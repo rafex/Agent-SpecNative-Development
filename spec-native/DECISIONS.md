@@ -34,3 +34,4 @@ registrada condiciona el diseno o la implementacion.
 | [DEC-0007](./decisions/DEC-0007-migrar-asn-a-rust-con-rig-y-rmcp-en-source.md) | accepted | Migrar ASN a Rust con Rig y rmcp, en source/backend/rust/asn | rust, rig, rmcp, migracion, asn |
 | [DEC-0008](./decisions/DEC-0008-unsafe-code-deny-con-una-unica-excepcion-ffi.md) | accepted | unsafe_code=deny con una única excepción FFI para sqlite-vec | rust, seguridad, sqlite |
 | [DEC-0009](./decisions/DEC-0009-retirar-el-piloto-python-asn-es-solo-el-crate.md) | accepted | Retirar el piloto Python: ASN es sólo el crate de Rust | rust, piloto, arquitectura |
+| [DEC-0010](./decisions/DEC-0010-propuestas-por-seccion-asn-compone-el-documento.md) | accepted | Propuestas por sección: ASN compone el documento y protege la eliminación de secciones | agente, propuestas, contrato |

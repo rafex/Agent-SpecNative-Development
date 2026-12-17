@@ -48,6 +48,18 @@ pub struct ApprovalParams {
     pub approval_token: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ApproveParams {
+    /// Identificador devuelto por agent_session_start.
+    pub session_id: String,
+    /// Token de la propuesta o plantilla pendiente.
+    pub approval_token: String,
+    /// Confirma que el usuario pidió eliminar las secciones que la propuesta quita del documento.
+    /// Sin esta confirmación, una propuesta que elimina secciones no se aplica.
+    #[serde(default)]
+    pub confirm_deletions: bool,
+}
+
 /// Un resultado del contrato: JSON estructurado, o un error de herramienta si el piloto lo levantaba.
 fn reply(result: Result<Value, String>) -> CallToolResult {
     match result {
@@ -91,8 +103,8 @@ impl<C: Connector + 'static> AgentMcpServer<C> {
 
     /// Aprueba y aplica una propuesta o plantilla pendiente.
     #[tool(name = "agent_session_approve")]
-    async fn agent_session_approve(&self, Parameters(params): Parameters<ApprovalParams>) -> CallToolResult {
-        reply(self.manager.approve(&params.session_id, &params.approval_token).await)
+    async fn agent_session_approve(&self, Parameters(params): Parameters<ApproveParams>) -> CallToolResult {
+        reply(self.manager.approve(&params.session_id, &params.approval_token, params.confirm_deletions).await)
     }
 
     /// Rechaza una propuesta o plantilla pendiente sin modificar archivos.

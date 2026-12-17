@@ -198,8 +198,8 @@ si son necesarias."
                 )
             }
         } else if has_spec {
-            // Una escritura aprobada reemplaza todo el documento: el modelo debe verlo completo, porque
-            // reescribir desde un resumen borraría partes sin avisar.
+            // El modelo ve los documentos completos: propone por sección usando sus títulos exactos y,
+            // si reescribe uno entero, no debe hacerlo desde un resumen.
             value_text(&mcp.call("context_snapshot", json!({"initiative": initiative, "full": true})).await?)
         } else {
             value_text(&mcp.call("context_snapshot", json!({"initiative": ""})).await?)
@@ -214,7 +214,8 @@ si son necesarias."
             &config.question_mode,
             config.max_steps,
         )
-        .with_call_history(history.clone());
+        .with_call_history(history.clone())
+        .with_documents(document_reader(&config.repo, initiative));
         Ok(Self {
             session_id: session_id.unwrap_or_else(|| Uuid::new_v4().simple().to_string()),
             config,
@@ -358,9 +359,26 @@ si son necesarias."
     }
 
     /// Aplica la propuesta pendiente. Si algo falla, la propuesta sigue pendiente para reintentar.
+    ///
+    /// Una propuesta que elimina secciones del documento actual no se aplica sin `confirm_deletions`:
+    /// el usuario debe haberlo pedido o confirmado expresamente.
     pub async fn approve(&self, token: &str) -> Result<SessionResponse, SessionError> {
+        self.approve_with(token, false).await
+    }
+
+    /// Como [`Self::approve`], indicando si el usuario confirmó la eliminación de secciones.
+    pub async fn approve_with(&self, token: &str, confirm_deletions: bool) -> Result<SessionResponse, SessionError> {
         self.ensure_open()?;
         let pending = self.take_matching(token, false)?;
+        if let Pending::Proposals { proposals, .. } = &pending
+            && !confirm_deletions
+            && let Some(text) = deletion_notice(proposals)
+        {
+            return refuse(&format!(
+                "{text} No se aplicó nada. Si el usuario lo pidió, vuelve a aprobar confirmando la eliminación \
+(confirm_deletions=true); si no, rechaza la propuesta."
+            ));
+        }
         let required: Vec<&str> = pending.required().into_iter().collect();
         let calls = self.mcp.approved(&required).await?;
         let text = match &pending {
@@ -421,6 +439,30 @@ si son necesarias."
             self.mcp.close().await;
         }
     }
+}
+
+/// Qué secciones eliminaría un conjunto de propuestas, en una frase; `None` si ninguna.
+pub fn deletion_notice(proposals: &[Proposal]) -> Option<String> {
+    let parts: Vec<String> = proposals
+        .iter()
+        .filter(|p| !p.removed_sections.is_empty())
+        .map(|p| {
+            let file = match p.document {
+                Document::Spec => "SPEC.md",
+                Document::Tasks => "TASKS.md",
+            };
+            let titles = p.removed_sections.iter().map(|t| format!("«{t}»")).collect::<Vec<_>>().join(", ");
+            format!("{file}: {titles}")
+        })
+        .collect();
+    (!parts.is_empty())
+        .then(|| format!("La propuesta eliminaría secciones del documento actual ({}).", parts.join("; ")))
+}
+
+/// Lee del disco el SPEC.md o TASKS.md actual de la iniciativa.
+fn document_reader(repo: &Path, initiative: &str) -> crate::agent::DocumentReader {
+    let (repo, initiative) = (repo.to_path_buf(), initiative.to_owned());
+    Arc::new(move |document: Document| std::fs::read_to_string(document.path(&repo, &initiative)).ok())
 }
 
 /// Un solo aviso de memoria degradada por proceso.

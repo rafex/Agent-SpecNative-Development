@@ -14,7 +14,9 @@ El agente real es `asn-agent-mcp`; el MCP `specnative` es su backend. Usa
    preflight y no intentes escribir.
 2. Envía ideas y respuestas mediante `agent_session_message`.
 3. Si la respuesta tiene `approval_required`, muestra la propuesta al usuario y
-   espera una confirmación explícita antes de usar `agent_session_approve`.
+   espera una confirmación explícita antes de usar `agent_session_approve`. Si
+   trae `removed_sections`, dile qué secciones se eliminarían y envía
+   `confirm_deletions: true` sólo si el usuario lo confirma expresamente.
 4. Usa `agent_session_reject` para rechazarla. No envíes otro mensaje mientras
    exista una aprobación pendiente.
 5. Cierra con `agent_session_close`.

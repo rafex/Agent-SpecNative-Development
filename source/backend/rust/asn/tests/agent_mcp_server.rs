@@ -116,7 +116,9 @@ async fn the_tool_schemas_require_what_the_pilot_required() {
     };
     assert!(required("agent_session_start").is_empty(), "iniciativa y modo son opcionales");
     assert_eq!(required("agent_session_message"), ["message", "session_id"]);
-    assert_eq!(required("agent_session_approve"), ["approval_token", "session_id"]);
+    assert_eq!(required("agent_session_approve"), ["approval_token", "session_id"], "confirm_deletions es opcional");
+    let approve = tools.iter().find(|t| t.name == "agent_session_approve").unwrap();
+    assert!(approve.input_schema["properties"].get("confirm_deletions").is_some());
     assert_eq!(required("agent_session_reject"), ["approval_token", "session_id"]);
     assert_eq!(required("agent_session_status"), ["session_id"]);
     assert_eq!(required("agent_session_close"), ["session_id"]);
@@ -158,6 +160,37 @@ async fn a_failure_the_pilot_raised_is_a_tool_error_with_the_message() {
     let result = call(&client, "agent_session_message", json!({"session_id": id, "message": "hola"})).await;
     assert_eq!(result.is_error, Some(true));
     assert!(format!("{result:?}").contains("el proveedor falló"));
+}
+
+#[tokio::test]
+async fn approving_a_proposal_that_deletes_sections_needs_confirm_deletions() {
+    let (client, connector, repo) =
+        in_memory(vec![propose("c1", "spec", "# SPEC.md\n\n## Resumen\n\nTexto.\n"), MockTurn::text("Revisa.")]).await;
+    std::fs::write(repo.path().join("spec-native/specs/demo/SPEC.md"), SECTIONED_SPEC).unwrap();
+    let id = structured(&call(&client, "agent_session_start", json!({"initiative": "demo"})).await)["session_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let proposed =
+        structured(&call(&client, "agent_session_message", json!({"session_id": id, "message": "resume"})).await);
+    assert_eq!(proposed["proposals"][0]["removed_sections"], json!(["Alcance", "Riesgos", "Validación"]));
+    let token = proposed["approval_token"].as_str().unwrap().to_owned();
+
+    let refused =
+        structured(&call(&client, "agent_session_approve", json!({"session_id": id, "approval_token": token})).await);
+    assert_eq!(refused["status"], "error");
+    assert!(refused["text"].as_str().unwrap().contains("confirm_deletions"), "{refused}");
+    assert!(connector.calls.lock().unwrap().iter().all(|(name, _)| name != "write_spec"));
+
+    let applied = structured(
+        &call(
+            &client,
+            "agent_session_approve",
+            json!({"session_id": id, "approval_token": token, "confirm_deletions": true}),
+        )
+        .await,
+    );
+    assert_eq!(applied["status"], "applied", "{applied}");
 }
 
 // ---- el ejecutable real ----

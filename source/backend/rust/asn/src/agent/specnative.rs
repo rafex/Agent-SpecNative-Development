@@ -133,6 +133,13 @@ impl SpecNativeAgent {
         self
     }
 
+    /// De dónde lee `propose_change` los documentos actuales para componer propuestas de una sección.
+    #[must_use]
+    pub fn with_documents(self, reader: crate::agent::propose::DocumentReader) -> Self {
+        self.collector.set_reader(reader);
+        self
+    }
+
     /// Dónde se avisa al usuario de una espera; por defecto, la salida de error.
     #[must_use]
     pub fn with_notices(mut self, notices: Notices) -> Self {

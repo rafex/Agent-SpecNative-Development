@@ -203,3 +203,67 @@ async fn initiatives_with_path_separators_are_rejected() {
         assert!(matches!(result, Err(SessionError::Session(_))), "{bad:?}");
     }
 }
+
+fn write_spec_args(f: &Fixture) -> Vec<Value> {
+    f.calls().into_iter().filter(|(name, _)| name == "write_spec").map(|(_, args)| args).collect()
+}
+
+#[tokio::test]
+async fn a_section_proposal_writes_the_current_document_with_only_that_section_changed() {
+    let f = fixture(
+        vec![propose_section("c1", "spec", "Riesgos", "- tres\n- cuatro"), MockTurn::text("Revisa.")],
+        "gpt-x",
+        true,
+    )
+    .await;
+    std::fs::write(f._repo.path().join("spec-native/specs/demo/SPEC.md"), SECTIONED_SPEC).unwrap();
+
+    let proposed = f.session.message("añade un riesgo").await.unwrap();
+    let proposal = &proposed.proposals.as_ref().unwrap()[0];
+    assert_eq!((proposal.section.as_str(), proposal.change.as_deref()), ("Riesgos", Some("- tres\n- cuatro")));
+    assert!(proposal.removed_sections.is_empty());
+
+    f.session.approve(proposed.approval_token.as_deref().unwrap()).await.unwrap();
+    let written = write_spec_args(&f)[0]["content"].as_str().unwrap().to_owned();
+    assert_eq!(written, SECTIONED_SPEC.replace("- tres\n", "- tres\n- cuatro\n"));
+}
+
+#[tokio::test]
+async fn removing_sections_is_not_applied_without_an_explicit_confirmation() {
+    let shorter = "# SPEC.md\n\n## Resumen\n\nTexto.\n";
+    let f = fixture(vec![propose("c1", "spec", shorter), MockTurn::text("Revisa.")], "gpt-x", true).await;
+    std::fs::write(f._repo.path().join("spec-native/specs/demo/SPEC.md"), SECTIONED_SPEC).unwrap();
+
+    let proposed = f.session.message("resume el SPEC").await.unwrap();
+    assert_eq!(proposed.proposals.as_ref().unwrap()[0].removed_sections, ["Alcance", "Riesgos", "Validación"]);
+    let token = proposed.approval_token.unwrap();
+
+    let refused = f.session.approve(&token).await.unwrap_err();
+    let text = refused.to_string();
+    assert!(matches!(refused, SessionError::Session(_)), "{refused:?}");
+    assert!(
+        text.contains("SPEC.md: «Alcance», «Riesgos», «Validación»") && text.contains("confirm_deletions"),
+        "{text}"
+    );
+    assert!(f.writes().is_empty(), "sin confirmar no se escribe nada");
+    assert_eq!(f.session.status().unwrap().approval_token.as_deref(), Some(token.as_str()), "sigue pendiente");
+
+    f.session.approve_with(&token, true).await.unwrap();
+    assert_eq!(write_spec_args(&f)[0]["content"], shorter);
+}
+
+#[tokio::test]
+async fn an_ambiguous_section_goes_back_to_the_model_as_a_tool_error_and_proposes_nothing() {
+    let f = fixture(
+        vec![propose_section("c1", "spec", "Notas", "nuevo"), MockTurn::text("¿Cuál de las dos secciones Notas?")],
+        "gpt-x",
+        true,
+    )
+    .await;
+    std::fs::write(f._repo.path().join("spec-native/specs/demo/SPEC.md"), "## Notas\n\na\n\n## Notas\n\nb\n").unwrap();
+    let answer = f.session.message("cambia las notas").await.unwrap();
+    assert_eq!(answer.status, Status::Question, "{answer:?}");
+    assert!(answer.proposals.unwrap().is_empty());
+    let second = format!("{:?}", f.model.requests()[1].chat_history);
+    assert!(second.contains("título exacto"), "el modelo recibe el error: {second}");
+}
