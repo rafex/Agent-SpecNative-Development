@@ -526,7 +526,9 @@ async fn run_test_mcp<T: Terminal>(
                 config,
                 Some(credentials),
             );
-            term.say(&format!("Falló la prueba agente-MCP en etapa {}: {error}", error.stage));
+            // La respuesta del modelo podría repetir la clave: se oculta también la configurada.
+            let message = crate::failure_log::sanitize_text(&error.to_string(), credentials.api_key.as_deref());
+            term.say(&format!("Falló la prueba agente-MCP en etapa {}: {message}", error.stage));
             term.say(&format!("Peticiones al modelo: {}", error.request_count));
             if let Some(path) = &error.eval_log_path {
                 term.say(&format!("Eval temporal: {}", path.display()));

@@ -11,6 +11,24 @@ const MCP_TOOL: &str = "status";
 const FINAL_MARKER: &str = "ASN_MCP_OK";
 const DIAGNOSTIC_TASK: &str = "Comprueba el ciclo MCP de ASN y finaliza la prueba.";
 const DIAGNOSTIC_MAX_STEPS: usize = 3;
+/// Caracteres de la respuesta del modelo que se muestran al fallar.
+pub const RECEIVED_PREVIEW_CHARS: usize = 300;
+
+/// La respuesta del modelo para el mensaje de error: en una línea, sin credenciales y truncada.
+pub fn received_preview(answer: &str) -> String {
+    let flat = answer.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.is_empty() {
+        return "«» (vacía)".to_owned();
+    }
+    let clean = crate::failure_log::sanitize_text(&flat, None);
+    let total = clean.chars().count();
+    if total <= RECEIVED_PREVIEW_CHARS {
+        format!("«{clean}»")
+    } else {
+        let cut: String = clean.chars().take(RECEIVED_PREVIEW_CHARS).collect();
+        format!("«{cut}…» ({total} caracteres)")
+    }
+}
 
 fn diagnostic_instructions() -> String {
     format!(
@@ -94,7 +112,10 @@ async fn run_check<C: Connector>(
         Err(error) => {
             return Err(AgentMcpTestError::at(
                 "tool calling del modelo",
-                format!("El ciclo de diagnóstico falló: {error}"),
+                format!(
+                    "El ciclo de diagnóstico falló: {}",
+                    crate::failure_log::sanitize_text(&error.to_string(), None)
+                ),
                 0,
             ));
         }
@@ -104,7 +125,10 @@ async fn run_check<C: Connector>(
     if status.is_empty() {
         return Err(AgentMcpTestError::at(
             "ejecución de MCP",
-            "El agente terminó sin ejecutar la herramienta MCP status.",
+            format!(
+                "El agente terminó sin ejecutar la herramienta MCP status. Respuesta recibida: {}",
+                received_preview(&turn.answer)
+            ),
             requests,
         ));
     }
@@ -114,7 +138,11 @@ async fn run_check<C: Connector>(
     if turn.answer.trim() != FINAL_MARKER {
         return Err(AgentMcpTestError::at(
             "continuación tras MCP",
-            "La herramienta status respondió, pero el agente no completó la respuesta de control.",
+            format!(
+                "La herramienta status respondió, pero el agente no completó la respuesta de control \
+                 (se esperaba {FINAL_MARKER}). Respuesta recibida: {}",
+                received_preview(&turn.answer)
+            ),
             requests,
         ));
     }

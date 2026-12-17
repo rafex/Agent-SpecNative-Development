@@ -845,7 +845,7 @@ El piloto usaba prompt_toolkit (historial con flechas, autocompletado difuso de 
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0044"
 title = "Rust: --test-mcp muestra qué respondió el modelo al fallar"
-state = "todo"
+state = "done"
 priority = "p3"
 owner = "rafex"
 labels = []
@@ -853,6 +853,7 @@ dependencies = ["TASK-AGENTE-SPECNATIV-0036"]
 expected_files = []
 close_criteria = "El mensaje de fallo de --test-mcp incluye la respuesta del modelo truncada y sin secretos."
 validation = ["make check"]
+completion_evidence = ["make ci (Podman: rustfmt, clippy -D warnings, pruebas) y make check en el host pasan con 277 pruebas. src/mcp_check.rs añade received_preview: la respuesta del modelo en una línea, saneada con failure_log::sanitize_text (claves gsk_/sk-, Bearer, campos secretos, URL) y truncada a 300 caracteres con el total. Se incluye en los fallos «continuación tras MCP» (con el marcador esperado) y «ejecución de MCP» (respondió sin llamar a status); el error del proveedor también se sanea. La CLI vuelve a sanear el mensaje con la clave configurada antes de mostrarlo. tests/mcp_check.rs: respuesta incorrecta mostrada; respuesta larga con una clave gsk_ y saltos de línea queda en una línea, sin la clave y truncada; respuesta sin llamar a status mostrada."]
 ```
 
 Cuando asn --test-mcp falla en «continuación tras MCP», el error no dice qué devolvió el modelo. Incluir el texto recibido, truncado y saneado (sin claves), para diagnosticar modelos pequeños o endpoints locales.
