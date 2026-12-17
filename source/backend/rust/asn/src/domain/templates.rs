@@ -10,10 +10,7 @@ pub fn spec_template_names(text: &str) -> BTreeSet<String> {
     let Ok(pattern) = Regex::new(r"(?m)^\s{5,}([a-z0-9][a-z0-9-]*)\s{2,}") else {
         return BTreeSet::new();
     };
-    pattern
-        .captures_iter(section)
-        .filter_map(|c| c.get(1).map(|m| m.as_str().to_string()))
-        .collect()
+    pattern.captures_iter(section).filter_map(|c| c.get(1).map(|m| m.as_str().to_string())).collect()
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock, ServerCapabilities, ServerConfig};
+use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -111,7 +111,10 @@ impl<C: Connector + 'static> AgentMcpServer<C> {
 #[tool_handler(router = self.tool_router)]
 impl<C: Connector + 'static> ServerHandler for AgentMcpServer<C> {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(INSTRUCTIONS)
+        let mut info =
+            ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(INSTRUCTIONS);
+        info.server_info = Implementation::new("asn-agent", env!("CARGO_PKG_VERSION"));
+        info
     }
 }
 
@@ -167,10 +170,10 @@ pub async fn run(args: ServerArgs, env: crate::env::Env) -> i32 {
         return 2;
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let repo = args.repo.as_ref().map_or_else(
-        || resolve_project_repo(&cwd),
-        |path| path.canonicalize().unwrap_or_else(|_| path.clone()),
-    );
+    let repo = args
+        .repo
+        .as_ref()
+        .map_or_else(|| resolve_project_repo(&cwd), |path| path.canonicalize().unwrap_or_else(|_| path.clone()));
     let options = LoadOptions {
         config_path: args.config.clone(),
         question_mode: None,

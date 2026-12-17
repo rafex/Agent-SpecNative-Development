@@ -15,7 +15,10 @@ use crate::project_index::{self, Stored};
 use crate::project_search;
 
 fn project_repo(cli: &Cli, ctx: &Context) -> PathBuf {
-    cli.repo.as_deref().map_or_else(|| resolve_project_repo(&ctx.cwd), |path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf()))
+    cli.repo.as_deref().map_or_else(
+        || resolve_project_repo(&ctx.cwd),
+        |path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
+    )
 }
 
 fn text(record: &Map<String, Value>, key: &str) -> String {
@@ -63,7 +66,8 @@ fn list<T: Terminal>(store: &HistoryStore, term: &mut T) -> Result<i32, crate::h
             let kind = text(call, "error_type");
             if kind.is_empty() { "error".to_string() } else { kind }
         };
-        let request_type = Some(text(call, "request_type")).filter(|kind| !kind.is_empty()).unwrap_or_else(|| "chat".into());
+        let request_type =
+            Some(text(call, "request_type")).filter(|kind| !kind.is_empty()).unwrap_or_else(|| "chat".into());
         let cached = if truthy_number(call.get("cached_tokens")) {
             format!("  caché={} tokens", text(call, "cached_tokens"))
         } else {
@@ -97,7 +101,11 @@ fn write_private(path: &Path, content: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-fn export<T: Terminal>(store: &HistoryStore, output: Option<&Path>, term: &mut T) -> Result<i32, crate::history_store::HistoryError> {
+fn export<T: Terminal>(
+    store: &HistoryStore,
+    output: Option<&Path>,
+    term: &mut T,
+) -> Result<i32, crate::history_store::HistoryError> {
     let content = store.export_jsonl()?;
     match output {
         Some(path) => match write_private(path, &content) {
@@ -113,7 +121,11 @@ fn export<T: Terminal>(store: &HistoryStore, output: Option<&Path>, term: &mut T
     Ok(0)
 }
 
-fn clear<T: Terminal>(store: &HistoryStore, yes: bool, term: &mut T) -> Result<i32, crate::history_store::HistoryError> {
+fn clear<T: Terminal>(
+    store: &HistoryStore,
+    yes: bool,
+    term: &mut T,
+) -> Result<i32, crate::history_store::HistoryError> {
     if !yes {
         let answer = term.read_line("¿Borrar llamadas, turnos y vectores locales? [s/N] ").unwrap_or_default();
         if !matches!(answer.trim().to_lowercase().as_str(), "s" | "si" | "sí" | "y" | "yes") {
@@ -183,7 +195,10 @@ pub async fn run_index<T: Terminal>(cli: &Cli, action: &IndexAction, ctx: &Conte
                 report.counts.iter().map(|(name, count)| format!("{name}: {count}")).collect::<Vec<_>>().join(", ")
             ));
             if report.dangling_dependencies > 0 {
-                term.say(&format!("  Aviso: {} dependencia(s) apuntan a tareas que no existen.", report.dangling_dependencies));
+                term.say(&format!(
+                    "  Aviso: {} dependencia(s) apuntan a tareas que no existen.",
+                    report.dangling_dependencies
+                ));
             }
             for warning in &report.warnings {
                 term.say(&format!("  Aviso: {warning}"));

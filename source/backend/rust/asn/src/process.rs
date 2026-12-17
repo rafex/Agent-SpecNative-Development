@@ -58,18 +58,14 @@ impl CommandRunner for SystemRunner {
             stdin.write_all(input.as_bytes())?;
         }
         let output = child.wait_with_output()?;
-        Ok(Outcome {
-            success: output.status.success(),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        })
+        Ok(Outcome { success: output.status.success(), stdout: String::from_utf8_lossy(&output.stdout).into_owned() })
     }
 }
 
 #[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    path.metadata()
-        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]

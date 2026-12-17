@@ -144,10 +144,7 @@ pub fn value_text(value: &Value) -> String {
 
 /// El slug de una iniciativa: un solo componente de ruta, sin separadores ni `..`.
 fn valid_initiative(initiative: &str) -> bool {
-    !initiative.is_empty()
-        && initiative != "."
-        && initiative != ".."
-        && !initiative.contains(['/', '\\', '\0'])
+    !initiative.is_empty() && initiative != "." && initiative != ".." && !initiative.contains(['/', '\\', '\0'])
 }
 
 pub struct AgentSession<C: Connector> {
@@ -337,7 +334,8 @@ si son necesarias."
         }
         let token = new_token();
         *self.pending() = Some(Pending::Template { token: token.clone(), name: name.clone() });
-        let text = format!("Plantilla: {name}\nIniciativa: {}\nSe creará SPEC.md desde esta plantilla.", self.initiative);
+        let text =
+            format!("Plantilla: {name}\nIniciativa: {}\nSe creará SPEC.md desde esta plantilla.", self.initiative);
         let mut response = self.response(Status::ApprovalRequired, text);
         response.approval_token = Some(token);
         response.action = Some(Action::Template);
@@ -367,7 +365,9 @@ si son necesarias."
         let calls = self.mcp.approved(&required).await?;
         let text = match &pending {
             Pending::Template { name, .. } => value_text(
-                &calls.call("apply_spec_template", json!({"template_name": name, "initiative": self.initiative})).await?,
+                &calls
+                    .call("apply_spec_template", json!({"template_name": name, "initiative": self.initiative}))
+                    .await?,
             ),
             Pending::Proposals { proposals, .. } => {
                 let mut outputs = Vec::new();
@@ -403,10 +403,8 @@ si son necesarias."
     pub fn status(&self) -> Result<SessionResponse, SessionError> {
         self.ensure_open()?;
         let pending = self.pending().clone();
-        let mut response = self.response(
-            if pending.is_some() { Status::ApprovalRequired } else { Status::Ready },
-            "Sesión activa.",
-        );
+        let mut response =
+            self.response(if pending.is_some() { Status::ApprovalRequired } else { Status::Ready }, "Sesión activa.");
         response.pending = Some(pending.is_some());
         response.approval_token = pending.map(|p| p.token().to_owned());
         Ok(response)

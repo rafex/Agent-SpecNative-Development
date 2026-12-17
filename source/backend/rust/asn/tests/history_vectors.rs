@@ -1,5 +1,7 @@
 //! Memoria vectorial del historial con un proveedor de embeddings falso y determinista.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;

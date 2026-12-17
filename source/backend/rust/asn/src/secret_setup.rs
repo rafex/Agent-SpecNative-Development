@@ -105,9 +105,7 @@ fn require_auth_tools(runner: &dyn CommandRunner) -> Result<Tools, SecretSetupEr
 }
 
 fn require_command(runner: &dyn CommandRunner, name: &str) -> Result<PathBuf, SecretSetupError> {
-    runner
-        .which(name)
-        .map_or_else(|| setup(format!("No se encontró `{name}` en PATH.")), Ok)
+    runner.which(name).map_or_else(|| setup(format!("No se encontró `{name}` en PATH.")), Ok)
 }
 
 fn run_auth_command(runner: &dyn CommandRunner, cmd: Cmd) -> Result<String, SecretSetupError> {
@@ -130,11 +128,7 @@ fn set_mode(_path: &Path, _mode: u32) -> std::io::Result<()> {
     Ok(())
 }
 
-fn age_identity(
-    tools: &Tools,
-    env: &Env,
-    runner: &dyn CommandRunner,
-) -> Result<(PathBuf, String), SecretSetupError> {
+fn age_identity(tools: &Tools, env: &Env, runner: &dyn CommandRunner) -> Result<(PathBuf, String), SecretSetupError> {
     let identity = env.age_identity_file();
     let parent = identity.parent().unwrap_or(Path::new("."));
     let fail = |e: std::io::Error| SecretSetupError::Setup(format!("no se pudo preparar la identidad age: {e}"));
@@ -170,9 +164,7 @@ fn encrypt_sops(
     identity: Option<&Path>,
     cwd: Option<&Path>,
 ) -> Result<String, SecretSetupError> {
-    let mut args: Vec<String> = ["encrypt", "--input-type", "json", "--output-type", "yaml"]
-        .map(String::from)
-        .to_vec();
+    let mut args: Vec<String> = ["encrypt", "--input-type", "json", "--output-type", "yaml"].map(String::from).to_vec();
     if let Some(recipient) = recipient {
         args.extend(["--age".into(), recipient.into()]);
     }
@@ -198,10 +190,7 @@ fn encrypt_sops(
     let env = identity
         .map(|id| vec![("SOPS_AGE_KEY_FILE".to_string(), id.to_string_lossy().into_owned())])
         .unwrap_or_default();
-    run_auth_command(
-        runner,
-        Cmd { program: sops.to_path_buf(), args, cwd: cwd.map(Path::to_path_buf), input, env },
-    )
+    run_auth_command(runner, Cmd { program: sops.to_path_buf(), args, cwd: cwd.map(Path::to_path_buf), input, env })
 }
 
 fn slug(value: &str) -> String {
@@ -271,10 +260,8 @@ pub fn upsert_agent_settings(content: &str, model: &str, api_base: &str) -> Resu
     };
 
     let values = [("model", model), ("api_base", api_base)];
-    let replacements: BTreeMap<&str, String> = values
-        .iter()
-        .map(|(key, value)| (*key, format!("{key} = {}\n", json_string(value))))
-        .collect();
+    let replacements: BTreeMap<&str, String> =
+        values.iter().map(|(key, value)| (*key, format!("{key} = {}\n", json_string(value)))).collect();
     let setting = static_regex(r"^\s*(model|api_base)\s*=.*(?:\n)?$");
     let mut found: Vec<&str> = Vec::new();
     for line in lines.iter_mut().take(end).skip(start + 1) {
@@ -284,11 +271,8 @@ pub fn upsert_agent_settings(content: &str, model: &str, api_base: &str) -> Resu
             found.push(key);
         }
     }
-    let additions: Vec<String> = values
-        .iter()
-        .filter(|(key, _)| !found.contains(key))
-        .map(|(key, _)| replacements[key].clone())
-        .collect();
+    let additions: Vec<String> =
+        values.iter().filter(|(key, _)| !found.contains(key)).map(|(key, _)| replacements[key].clone()).collect();
     if !additions.is_empty() {
         let mut insertion = end;
         while insertion > start + 1 && lines[insertion - 1].trim().is_empty() {
@@ -419,10 +403,7 @@ fn gopass_references(
     prefix: Option<&str>,
 ) -> Result<(String, Vec<String>), SecretSetupError> {
     require_command(runner, "gopass")?;
-    let default = format!(
-        "specnative/{}",
-        slug(&repo.file_name().unwrap_or_default().to_string_lossy())
-    );
+    let default = format!("specnative/{}", slug(&repo.file_name().unwrap_or_default().to_string_lossy()));
     let namespace = prefix.map_or(default, |p| p.trim_matches('/').to_string());
     if namespace.is_empty() {
         return setup("El prefijo gopass no puede estar vacío.");
@@ -432,9 +413,8 @@ fn gopass_references(
         ("api_base", format!("{namespace}/api-base")),
         ("api_key", format!("{namespace}/api-key")),
     ];
-    let content = refs.iter().fold("[references]\n".to_string(), |acc, (key, value)| {
-        acc + &format!("{key} = \"{value}\"\n")
-    });
+    let content =
+        refs.iter().fold("[references]\n".to_string(), |acc, (key, value)| acc + &format!("{key} = \"{value}\"\n"));
     let commands = refs.iter().map(|(_, value)| format!("gopass insert {value}")).collect();
     Ok((content, commands))
 }
@@ -499,13 +479,8 @@ pub fn initialize_secrets(
             content
         }
     };
-    let (config_path, config_content) = agent_config(
-        &repo,
-        backend,
-        &target,
-        false,
-        model.as_ref().map(|(m, b)| (m.as_str(), b.as_str())),
-    )?;
+    let (config_path, config_content) =
+        agent_config(&repo, backend, &target, false, model.as_ref().map(|(m, b)| (m.as_str(), b.as_str())))?;
     let mut updates = BTreeMap::from([(target, content.into_bytes())]);
     if std::fs::read(&config_path).ok().as_deref() != Some(config_content.as_bytes()) {
         updates.insert(config_path, config_content.into_bytes());
@@ -530,9 +505,7 @@ pub fn authenticate(
         },
         None => None,
     };
-    let target = project
-        .as_ref()
-        .map_or_else(|| env.global_sops_file(), |p| p.join(DEFAULT_SOPS_FILE));
+    let target = project.as_ref().map_or_else(|| env.global_sops_file(), |p| p.join(DEFAULT_SOPS_FILE));
     let config_would_change = match &project {
         Some(project) => {
             let (path, updated) = agent_config(project, SetupBackend::Sops, &target, true, None)?;
@@ -550,11 +523,7 @@ pub fn authenticate(
     let tools = require_auth_tools(runner)?;
 
     let model = prompter.ask("Modelo: ").map_err(io_error)?.trim().to_string();
-    let api_base = prompter
-        .ask("API base (opcional; vacío para OpenAI): ")
-        .map_err(io_error)?
-        .trim()
-        .to_string();
+    let api_base = prompter.ask("API base (opcional; vacío para OpenAI): ").map_err(io_error)?.trim().to_string();
     let api_key = prompter.ask_secret("API key (entrada oculta): ").map_err(io_error)?;
     if model.is_empty() {
         return setup("El modelo no puede estar vacío.");
@@ -606,7 +575,13 @@ mod tests {
 
     impl Script {
         fn new(replace: Option<bool>) -> Self {
-            Self { model: "model-id", api_base: "https://api.example/v1", key: "api-secret", replace, asked: Vec::new() }
+            Self {
+                model: "model-id",
+                api_base: "https://api.example/v1",
+                key: "api-secret",
+                replace,
+                asked: Vec::new(),
+            }
         }
     }
 
@@ -657,7 +632,11 @@ mod tests {
         assert!(std::fs::read_to_string(tmp.path().join(".specnative/agent.toml")).unwrap().contains("[secrets]"));
         assert_eq!(
             instructions,
-            ["gopass insert specnative/demo/model", "gopass insert specnative/demo/api-base", "gopass insert specnative/demo/api-key"]
+            [
+                "gopass insert specnative/demo/model",
+                "gopass insert specnative/demo/api-base",
+                "gopass insert specnative/demo/api-key"
+            ]
         );
     }
 
@@ -679,7 +658,16 @@ mod tests {
         let call = &runner.calls()[0];
         assert_eq!(
             call.args,
-            ["encrypt", "--input-type", "json", "--output-type", "yaml", "--filename-override", &secrets.to_string_lossy(), "/dev/stdin"]
+            [
+                "encrypt",
+                "--input-type",
+                "json",
+                "--output-type",
+                "yaml",
+                "--filename-override",
+                &secrets.to_string_lossy(),
+                "/dev/stdin"
+            ]
         );
         assert!(call.input.as_deref().unwrap().contains("secret-key"));
         assert_eq!(changed.len(), 2);
@@ -693,7 +681,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(tmp.path().join(".specnative")).unwrap();
         std::fs::write(tmp.path().join(".specnative/agent.gopass.toml"), "x").unwrap();
-        let error = initialize_secrets(tmp.path(), "gopass", &InitOptions::default(), &mut Script::new(None), &FakeRunner::ok("")).unwrap_err();
+        let error = initialize_secrets(
+            tmp.path(),
+            "gopass",
+            &InitOptions::default(),
+            &mut Script::new(None),
+            &FakeRunner::ok(""),
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("no se sobrescribirá"));
     }
 
@@ -734,7 +729,8 @@ mod tests {
         std::fs::write(env.age_identity_file(), "AGE-SECRET-KEY-test\n").unwrap();
         let repo = tmp.path().join("repo");
         std::fs::create_dir_all(&repo).unwrap();
-        let (changed, cancelled) = authenticate(Some(&repo), &env, &mut Script::new(Some(false)), &age_runner()).unwrap();
+        let (changed, cancelled) =
+            authenticate(Some(&repo), &env, &mut Script::new(Some(false)), &age_runner()).unwrap();
         assert!(!cancelled);
         let repo = repo.canonicalize().unwrap();
         assert!(changed.contains(&repo.join(".specnative/agent.secrets.yaml")));

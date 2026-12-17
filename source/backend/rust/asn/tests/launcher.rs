@@ -1,6 +1,8 @@
 //! El ejecutable `asn-mcp` de verdad: resuelve el MCP del proyecto, le pasa los argumentos y, sin
 //! servidor, explica cómo instalar uno sin arrancar otro por su cuenta.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -55,5 +57,8 @@ fn without_any_server_it_exits_two_with_installation_instructions() {
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty(), "stdout es del protocolo MCP: nada que imprimir ahí");
     let error = String::from_utf8_lossy(&out.stderr);
-    assert!(error.starts_with("asn-mcp: ") && error.contains("install.py --global") && error.contains("--mcp-python"), "{error}");
+    assert!(
+        error.starts_with("asn-mcp: ") && error.contains("install.py --global") && error.contains("--mcp-python"),
+        "{error}"
+    );
 }

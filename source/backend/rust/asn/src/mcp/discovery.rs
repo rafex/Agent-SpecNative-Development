@@ -15,11 +15,7 @@ pub struct McpRuntime {
 
 fn ancestors(start: &Path) -> Vec<PathBuf> {
     let start = start.canonicalize().unwrap_or_else(|_| start.to_path_buf());
-    let base = if start.is_dir() {
-        start
-    } else {
-        start.parent().map(Path::to_path_buf).unwrap_or(start)
-    };
+    let base = if start.is_dir() { start } else { start.parent().map(Path::to_path_buf).unwrap_or(start) };
     base.ancestors().map(Path::to_path_buf).collect()
 }
 
@@ -43,11 +39,7 @@ pub fn resolve_project_repo(start: &Path) -> PathBuf {
     {
         return root.to_path_buf();
     }
-    if start.is_dir() {
-        start
-    } else {
-        start.parent().map(Path::to_path_buf).unwrap_or(start)
-    }
+    if start.is_dir() { start } else { start.parent().map(Path::to_path_buf).unwrap_or(start) }
 }
 
 /// Plataformas con una convención propia para el runtime global.
@@ -96,20 +88,13 @@ impl PathEnv {
 pub fn global_runtime_root(platform: Platform, env: &PathEnv) -> PathBuf {
     let home = env.home.clone().unwrap_or_default();
     match platform {
-        Platform::Windows => env
-            .local_app_data
-            .clone()
-            .unwrap_or_else(|| home.join("AppData").join("Local"))
-            .join("SpecNative"),
-        Platform::MacOs => home
-            .join("Library")
-            .join("Application Support")
-            .join("SpecNative"),
-        Platform::Linux => env
-            .xdg_data_home
-            .clone()
-            .unwrap_or_else(|| home.join(".local").join("share"))
-            .join("specnative"),
+        Platform::Windows => {
+            env.local_app_data.clone().unwrap_or_else(|| home.join("AppData").join("Local")).join("SpecNative")
+        }
+        Platform::MacOs => home.join("Library").join("Application Support").join("SpecNative"),
+        Platform::Linux => {
+            env.xdg_data_home.clone().unwrap_or_else(|| home.join(".local").join("share")).join("specnative")
+        }
     }
 }
 
@@ -130,11 +115,7 @@ pub fn find_global_mcp_in(platform: Platform, env: &PathEnv) -> Option<McpRuntim
         return None;
     }
     let venv = venv_python(&root, platform);
-    let python = if venv.is_file() {
-        venv
-    } else {
-        PathBuf::from("python3")
-    };
+    let python = if venv.is_file() { venv } else { PathBuf::from("python3") };
     Some(McpRuntime { python, script })
 }
 
@@ -185,10 +166,7 @@ mod tests {
     #[test]
     fn global_runtime_is_found_with_the_python_it_was_installed_for() {
         let tmp = tempfile::tempdir().unwrap();
-        let env = PathEnv {
-            xdg_data_home: Some(tmp.path().to_path_buf()),
-            ..PathEnv::default()
-        };
+        let env = PathEnv { xdg_data_home: Some(tmp.path().to_path_buf()), ..PathEnv::default() };
         let root = tmp.path().join("specnative");
         touch(&root.join("specnative_mcp.py"));
         touch(&root.join(".venv").join("bin").join("python3"));
@@ -200,44 +178,26 @@ mod tests {
     #[test]
     fn global_runtime_without_its_own_venv_uses_python3_from_path() {
         let tmp = tempfile::tempdir().unwrap();
-        let env = PathEnv {
-            xdg_data_home: Some(tmp.path().to_path_buf()),
-            ..PathEnv::default()
-        };
+        let env = PathEnv { xdg_data_home: Some(tmp.path().to_path_buf()), ..PathEnv::default() };
         touch(&tmp.path().join("specnative").join("specnative_mcp.py"));
-        assert_eq!(
-            find_global_mcp_in(Platform::Linux, &env).unwrap().python,
-            PathBuf::from("python3")
-        );
+        assert_eq!(find_global_mcp_in(Platform::Linux, &env).unwrap().python, PathBuf::from("python3"));
     }
 
     #[test]
     fn no_global_runtime_means_none() {
         let tmp = tempfile::tempdir().unwrap();
-        let env = PathEnv {
-            xdg_data_home: Some(tmp.path().to_path_buf()),
-            ..PathEnv::default()
-        };
+        let env = PathEnv { xdg_data_home: Some(tmp.path().to_path_buf()), ..PathEnv::default() };
         assert!(find_global_mcp_in(Platform::Linux, &env).is_none());
     }
 
     #[test]
     fn root_follows_each_platform_convention() {
-        let env = PathEnv {
-            home: Some(PathBuf::from("/h")),
-            ..PathEnv::default()
-        };
-        assert_eq!(
-            global_runtime_root(Platform::Linux, &env),
-            PathBuf::from("/h/.local/share/specnative")
-        );
+        let env = PathEnv { home: Some(PathBuf::from("/h")), ..PathEnv::default() };
+        assert_eq!(global_runtime_root(Platform::Linux, &env), PathBuf::from("/h/.local/share/specnative"));
         assert_eq!(
             global_runtime_root(Platform::MacOs, &env),
             PathBuf::from("/h/Library/Application Support/SpecNative")
         );
-        assert_eq!(
-            global_runtime_root(Platform::Windows, &env),
-            PathBuf::from("/h/AppData/Local/SpecNative")
-        );
+        assert_eq!(global_runtime_root(Platform::Windows, &env), PathBuf::from("/h/AppData/Local/SpecNative"));
     }
 }

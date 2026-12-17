@@ -25,9 +25,9 @@ fn host_of(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let without_user = authority.rsplit('@').next().unwrap_or_default();
-    let host = without_user.rsplit_once(':').map_or(without_user, |(h, port)| {
-        if port.chars().all(|c| c.is_ascii_digit()) { h } else { without_user }
-    });
+    let host = without_user
+        .rsplit_once(':')
+        .map_or(without_user, |(h, port)| if port.chars().all(|c| c.is_ascii_digit()) { h } else { without_user });
     host.to_lowercase()
 }
 
@@ -136,7 +136,12 @@ mod tests {
 
     #[test]
     fn other_groq_models_get_the_service_tier_only() {
-        let p = profile("llama-3.3-70b-versatile", Some("https://api.groq.com/openai/v1"), None, Some(ServiceTier::OnDemand));
+        let p = profile(
+            "llama-3.3-70b-versatile",
+            Some("https://api.groq.com/openai/v1"),
+            None,
+            Some(ServiceTier::OnDemand),
+        );
         assert_eq!(p.additional_params().unwrap(), json!({"service_tier": "on_demand"}));
         assert_eq!(p.initial_max_tokens(), None);
     }

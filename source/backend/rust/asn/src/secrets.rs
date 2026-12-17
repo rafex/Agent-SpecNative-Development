@@ -53,9 +53,7 @@ fn string_field(
     match value {
         None | Some(Value::Null) if required => fail(format!("{source} no contiene {name}.")),
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) if required && text.is_empty() => {
-            fail(format!("{source} contiene {name} vacío."))
-        }
+        Some(Value::String(text)) if required && text.is_empty() => fail(format!("{source} contiene {name} vacío.")),
         Some(Value::String(text)) => Ok(Some(text.clone())),
         Some(_) => fail(format!("{source}: {name} debe ser texto.")),
     }
@@ -73,13 +71,7 @@ fn run_secret_command(
     let Some(executable) = runner.which(program) else {
         return fail(missing);
     };
-    let cmd = Cmd {
-        program: executable,
-        args,
-        cwd: Some(repo.to_path_buf()),
-        input: None,
-        env,
-    };
+    let cmd = Cmd { program: executable, args, cwd: Some(repo.to_path_buf()), input: None, env };
     match runner.run(&cmd) {
         Ok(outcome) if outcome.success => Ok(outcome.stdout),
         _ => fail(failure),
@@ -132,9 +124,7 @@ fn read_gopass(
     if !path.is_file() {
         return fail(format!("No existe el archivo de referencias gopass: {}", path.display()));
     }
-    let parsed = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| text.parse::<toml::Table>().ok());
+    let parsed = std::fs::read_to_string(path).ok().and_then(|text| text.parse::<toml::Table>().ok());
     let Some(parsed) = parsed else {
         return fail("El archivo de referencias gopass es inválido.");
     };
@@ -360,7 +350,8 @@ mod tests {
     fn environment_is_the_fallback_without_a_provider() {
         let mut fx = Fixture::new();
         fx.env = fx.env.clone().set("SPECNATIVE_AGENT_MODEL", "env-model").set("OPENAI_API_KEY", "env-key");
-        let credentials = resolve_credentials(&fx.config(LoadOptions::default()), &fx.env, &FakeRunner::failing()).unwrap();
+        let credentials =
+            resolve_credentials(&fx.config(LoadOptions::default()), &fx.env, &FakeRunner::failing()).unwrap();
         assert_eq!(credentials.model, "env-model");
         assert_eq!(credentials.api_key.as_deref(), Some("env-key"));
     }
@@ -370,7 +361,8 @@ mod tests {
         let mut fx = Fixture::new();
         fx.write(&fx.repo().join(".specnative/agent.secrets.yaml"), "encrypted");
         fx.env = fx.env.clone().set("SPECNATIVE_AGENT_MODEL", "env-model").set("OPENAI_API_KEY", "env-key");
-        let runner = json(serde_json::json!({"model": "sops-model", "api_base": "https://sops", "api_key": "sops-key"}));
+        let runner =
+            json(serde_json::json!({"model": "sops-model", "api_base": "https://sops", "api_key": "sops-key"}));
         let credentials = resolve_credentials(&fx.config(LoadOptions::default()), &fx.env, &runner).unwrap();
         assert_eq!(credentials.model, "env-model");
         assert_eq!(credentials.api_base.as_deref(), Some("https://sops"));
@@ -385,7 +377,8 @@ mod tests {
         let mut fx = Fixture::new();
         fx.write(&fx.repo().join(".specnative/agent.secrets.yaml"), "invalid");
         fx.env = fx.env.clone().set("OPENAI_API_KEY", "env-key");
-        let error = resolve_credentials(&fx.config(LoadOptions::default()), &fx.env, &FakeRunner::failing()).unwrap_err();
+        let error =
+            resolve_credentials(&fx.config(LoadOptions::default()), &fx.env, &FakeRunner::failing()).unwrap_err();
         assert!(error.to_string().contains("SOPS no pudo"));
     }
 
@@ -450,7 +443,12 @@ mod tests {
         let runner = json(serde_json::json!({"model": "model", "api_key": "key"}));
         resolve_credentials(&fx.config(LoadOptions::default()), &fx.env, &runner).unwrap();
         let call = &runner.calls()[0];
-        assert!(call.env.contains(&("SOPS_AGE_KEY_FILE".to_string(), fx.env.age_identity_file().to_string_lossy().into_owned())));
+        assert!(
+            call.env.contains(&(
+                "SOPS_AGE_KEY_FILE".to_string(),
+                fx.env.age_identity_file().to_string_lossy().into_owned()
+            ))
+        );
     }
 
     #[test]
@@ -477,7 +475,8 @@ mod tests {
 
     #[test]
     fn debug_output_never_shows_the_api_key() {
-        let credentials = ResolvedCredentials { model: "m".into(), api_base: None, api_key: Some("super-secret".into()) };
+        let credentials =
+            ResolvedCredentials { model: "m".into(), api_base: None, api_key: Some("super-secret".into()) };
         assert!(!format!("{credentials:?}").contains("super-secret"));
     }
 

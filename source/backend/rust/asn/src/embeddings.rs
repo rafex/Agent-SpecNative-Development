@@ -100,7 +100,10 @@ pub struct HttpEmbedder {
 
 impl std::fmt::Debug for HttpEmbedder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HttpEmbedder").field("model", &self.model).field("base_url", &self.base_url).finish_non_exhaustive()
+        f.debug_struct("HttpEmbedder")
+            .field("model", &self.model)
+            .field("base_url", &self.base_url)
+            .finish_non_exhaustive()
     }
 }
 
@@ -155,8 +158,14 @@ impl Embedder for HttpEmbedder {
 
     fn embed(&self, text: &str) -> Result<Vec<f32>, EmbedError> {
         let started = Instant::now();
-        let outcome = block_on_thread(request_embedding(&self.api_key, &self.model, self.base_url.as_deref(), text, EMBED_TIMEOUT))
-            .and_then(|result| result);
+        let outcome = block_on_thread(request_embedding(
+            &self.api_key,
+            &self.model,
+            self.base_url.as_deref(),
+            text,
+            EMBED_TIMEOUT,
+        ))
+        .and_then(|result| result);
         if let Some(history) = &self.history {
             let record = CallRecord {
                 model: self.model.clone(),
@@ -220,10 +229,15 @@ pub async fn check_embeddings(
             dimension: embedded.vector.len(),
             elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
         }),
-        Err(EmbedError::Invalid(message)) if message.starts_with("El endpoint respondió sin") => Err(EmbeddingTestError(message)),
+        Err(EmbedError::Invalid(message)) if message.starts_with("El endpoint respondió sin") => {
+            Err(EmbeddingTestError(message))
+        }
         Err(error) => {
             let status = if let EmbedError::Http(code) = &error { format!(" HTTP {code}") } else { String::new() };
-            Err(EmbeddingTestError(format!("Falló la validación del endpoint de embeddings:{status} {}.", error.kind())))
+            Err(EmbeddingTestError(format!(
+                "Falló la validación del endpoint de embeddings:{status} {}.",
+                error.kind()
+            )))
         }
     }
 }
@@ -242,7 +256,9 @@ mod tests {
     #[test]
     fn bad_responses_are_classified_and_never_echo_the_body() {
         assert_eq!(parse_embedding(401, r#"{"error":"token sk-secret"}"#), Err(EmbedError::Http(401)));
-        for body in ["no es json", r#"{"data":[]}"#, r#"{"data":[{"embedding":[]}]}"#, r#"{"data":[{"embedding":["a"]}]}"#] {
+        for body in
+            ["no es json", r#"{"data":[]}"#, r#"{"data":[{"embedding":[]}]}"#, r#"{"data":[{"embedding":["a"]}]}"#]
+        {
             assert!(matches!(parse_embedding(200, body), Err(EmbedError::Invalid(_))), "{body}");
         }
         assert_eq!(EmbedError::Http(500).kind(), "HttpError");

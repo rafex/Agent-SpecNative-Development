@@ -46,9 +46,7 @@ pub fn create_table(connection: &Connection, table: &str, dimension: usize, auxi
 pub fn nearest(connection: &Connection, table: &str, vector: &[f32], k: usize) -> rusqlite::Result<Vec<(i64, f64)>> {
     let mut statement = connection
         .prepare(&format!("SELECT rowid, distance FROM {table} WHERE embedding MATCH ? AND k = ? ORDER BY distance"))?;
-    statement
-        .query_map(rusqlite::params![serialize(vector), k as i64], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect()
+    statement.query_map(rusqlite::params![serialize(vector), k as i64], |row| Ok((row.get(0)?, row.get(1)?)))?.collect()
 }
 
 #[cfg(test)]
@@ -60,10 +58,7 @@ mod tests {
         // Valores calculados con specnative_pilot.vectors.profile_fingerprint.
         assert_eq!(profile_fingerprint("text-embedding-x", Some("https://e.example/v1")), "0ece988842b19b76a254");
         assert_eq!(profile_fingerprint("m", None), "8c941a526a0adc761666");
-        assert_ne!(
-            profile_fingerprint("m", Some("https://a/v1")),
-            profile_fingerprint("m", Some("https://b/v1"))
-        );
+        assert_ne!(profile_fingerprint("m", Some("https://a/v1")), profile_fingerprint("m", Some("https://b/v1")));
         assert_eq!(profile_fingerprint("m", None), profile_fingerprint("m", Some("")));
         assert_eq!(table_name("memory_vectors_", "ab12-XY"), "memory_vectors_ab12");
     }
@@ -80,7 +75,9 @@ mod tests {
         assert!(!table_exists(&connection, "v").unwrap());
         create_table(&connection, "v", 3, "+initiative TEXT").unwrap();
         assert!(table_exists(&connection, "v").unwrap());
-        for (id, vector, initiative) in [(1, [1.0f32, 0.0, 0.0], "a"), (2, [0.0, 1.0, 0.0], "b"), (3, [0.9, 0.1, 0.0], "a")] {
+        for (id, vector, initiative) in
+            [(1, [1.0f32, 0.0, 0.0], "a"), (2, [0.0, 1.0, 0.0], "b"), (3, [0.9, 0.1, 0.0], "a")]
+        {
             connection
                 .execute(
                     "INSERT INTO v(rowid, embedding, initiative) VALUES (?, ?, ?)",

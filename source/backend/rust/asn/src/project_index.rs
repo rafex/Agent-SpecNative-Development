@@ -197,8 +197,18 @@ pub fn read_documents(repo: &Path, data: &Value) -> Result<(Vec<Document>, Vec<S
         .iter()
         .filter(|item| truthy(item.get("_path")))
         .map(|item| ("spec", item, "id"))
-        .chain(items(data, "task_files").iter().filter(|item| truthy(item.get("_path"))).map(|item| ("tasks", item, "initiative")))
-        .chain(items(data, "decisions").iter().filter(|item| truthy(item.get("_path"))).map(|item| ("decision", item, "id")));
+        .chain(
+            items(data, "task_files")
+                .iter()
+                .filter(|item| truthy(item.get("_path")))
+                .map(|item| ("tasks", item, "initiative")),
+        )
+        .chain(
+            items(data, "decisions")
+                .iter()
+                .filter(|item| truthy(item.get("_path")))
+                .map(|item| ("decision", item, "id")),
+        );
 
     let root = repo.canonicalize().map_err(|source| IndexError::Io { path: repo.to_path_buf(), source })?;
     let mut documents = Vec::new();
@@ -220,7 +230,8 @@ pub fn read_documents(repo: &Path, data: &Value) -> Result<(Vec<Document>, Vec<S
                 warnings.push(format!("Se ignoró {relative}: queda fuera del repositorio."));
             }
             Ok(real) if real.is_file() => {
-                let text = std::fs::read_to_string(&real).map_err(|source| IndexError::Io { path: real.clone(), source })?;
+                let text =
+                    std::fs::read_to_string(&real).map_err(|source| IndexError::Io { path: real.clone(), source })?;
                 documents.push(Document {
                     path: relative.to_string(),
                     kind,
@@ -255,7 +266,11 @@ impl Snapshot {
 }
 
 fn initiative_of(path: &str) -> String {
-    Path::new(path).parent().and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    Path::new(path)
+        .parent()
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// Un valor del export como valor SQL; lo que SQLite no admite (listas, objetos) va como su JSON.
@@ -289,7 +304,11 @@ fn populate(connection: &Connection, data: &Value) -> Result<Vec<(String, i64)>,
         spec_of_initiative.push((initiative, spec_id));
     }
     let spec_for = |initiative: &str| {
-        spec_of_initiative.iter().find(|(known, _)| known == initiative).map(|(_, spec)| sql(Some(spec))).unwrap_or(Sql::Null)
+        spec_of_initiative
+            .iter()
+            .find(|(known, _)| known == initiative)
+            .map(|(_, spec)| sql(Some(spec)))
+            .unwrap_or(Sql::Null)
     };
 
     for spec in items(data, "specs") {
@@ -335,7 +354,10 @@ fn populate(connection: &Connection, data: &Value) -> Result<Vec<(String, i64)>,
             )?;
         }
         for path in task.get("expected_files").and_then(Value::as_array).into_iter().flatten() {
-            connection.execute("INSERT OR IGNORE INTO task_files (task_id, path) VALUES (?, ?)", params![id, sql(Some(path))])?;
+            connection.execute(
+                "INSERT OR IGNORE INTO task_files (task_id, path) VALUES (?, ?)",
+                params![id, sql(Some(path))],
+            )?;
         }
     }
     for decision in items(data, "decisions") {
@@ -366,7 +388,8 @@ fn populate(connection: &Connection, data: &Value) -> Result<Vec<(String, i64)>,
 
 fn populate_chunks(connection: &Connection, documents: &[Document]) -> Result<i64, IndexError> {
     for document in documents {
-        let fallback = Path::new(&document.path).file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+        let fallback =
+            Path::new(&document.path).file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
         let mut ids: Vec<i64> = Vec::new();
         for chunk in split_document(&document.text, &fallback, chunks::MAX_CHARS) {
             let parent = chunk.parent.map(|position| ids[position]);
@@ -391,7 +414,11 @@ fn populate_chunks(connection: &Connection, documents: &[Document]) -> Result<i6
     Ok(connection.query_row("SELECT COUNT(*) FROM chunks", [], |row| row.get(0))?)
 }
 
-fn fill(connection: &mut Connection, captured: &Snapshot, digest: &str) -> Result<(Vec<(String, i64)>, i64), IndexError> {
+fn fill(
+    connection: &mut Connection,
+    captured: &Snapshot,
+    digest: &str,
+) -> Result<(Vec<(String, i64)>, i64), IndexError> {
     database::migrate(connection, &INDEX)?;
     let transaction = connection.transaction()?;
     let mut counts = populate(&transaction, &captured.data)?;
@@ -419,9 +446,12 @@ pub fn build(repo: &Path, captured: &Snapshot) -> Result<IndexReport, IndexError
     if let Some(parent) = target.parent() {
         ensure_private_dir(parent)?;
     }
-    let scratch = target.with_file_name(format!("{}.building", target.file_name().unwrap_or_default().to_string_lossy()));
+    let scratch =
+        target.with_file_name(format!("{}.building", target.file_name().unwrap_or_default().to_string_lossy()));
     let _ = std::fs::remove_file(&scratch);
-    let outcome = Connection::open(&scratch).map_err(IndexError::from).and_then(|mut connection| fill(&mut connection, captured, &digest));
+    let outcome = Connection::open(&scratch)
+        .map_err(IndexError::from)
+        .and_then(|mut connection| fill(&mut connection, captured, &digest));
     let (counts, dangling) = match outcome {
         Ok(done) => done,
         Err(error) => {
@@ -431,7 +461,13 @@ pub fn build(repo: &Path, captured: &Snapshot) -> Result<IndexReport, IndexError
     };
     restrict(&scratch, 0o600);
     std::fs::rename(&scratch, &target).map_err(|source| IndexError::Io { path: target.clone(), source })?;
-    Ok(IndexReport { path: target, counts, source_hash: digest, warnings: captured.warnings.clone(), dangling_dependencies: dangling })
+    Ok(IndexReport {
+        path: target,
+        counts,
+        source_hash: digest,
+        warnings: captured.warnings.clone(),
+        dangling_dependencies: dangling,
+    })
 }
 
 /// Lo que el índice guardado dice de sí mismo.
@@ -520,7 +556,8 @@ mod tests {
         std::fs::create_dir_all(&repo).unwrap();
         std::fs::write(tmp.path().join("fuera.md"), "# fuera\n").unwrap();
         std::os::unix::fs::symlink(tmp.path().join("fuera.md"), repo.join("enlace.md")).unwrap();
-        let (documents, warnings) = read_documents(&repo, &json!({"specs": [{"id": "S", "_path": "enlace.md"}]})).unwrap();
+        let (documents, warnings) =
+            read_documents(&repo, &json!({"specs": [{"id": "S", "_path": "enlace.md"}]})).unwrap();
         assert!(documents.is_empty());
         assert_eq!(warnings, vec!["Se ignoró enlace.md: queda fuera del repositorio."]);
     }

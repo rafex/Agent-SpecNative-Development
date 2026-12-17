@@ -133,7 +133,11 @@ mod tests {
     #[test]
     fn a_malformed_tool_call_is_retried_at_once_but_other_400s_are_not() {
         let now = SystemTime::now();
-        let broken = report(400, false, r#"status 400: {"error":{"code":"tool_use_failed","message":"Failed to parse tool call arguments as JSON"}}"#);
+        let broken = report(
+            400,
+            false,
+            r#"status 400: {"error":{"code":"tool_use_failed","message":"Failed to parse tool call arguments as JSON"}}"#,
+        );
         assert_eq!(decide(&broken, 1, now), Decision::RetryToolCall);
         assert_eq!(decide(&broken, MAX_ATTEMPTS, now), Decision::GiveUp);
         assert_eq!(decide(&report(400, false, "context length exceeded"), 1, now), Decision::GiveUp);
@@ -146,7 +150,11 @@ mod tests {
         assert_eq!(decide(&report(429, false, "insufficient_quota"), 1, now), Decision::GiveUp, "cupo agotado");
         assert_eq!(decide(&report(500, true, "boom"), 1, now), Decision::GiveUp);
         assert_eq!(decide(&report(401, false, "bad key"), 1, now), Decision::GiveUp);
-        let other = PromptError::MaxTurns { max_turns: 1, chat_history: Vec::new(), prompt: rig_core::message::Message::user("x") };
+        let other = PromptError::MaxTurns {
+            max_turns: 1,
+            chat_history: Vec::new(),
+            prompt: rig_core::message::Message::user("x"),
+        };
         assert_eq!(decide(&other, 1, now), Decision::GiveUp);
     }
 }

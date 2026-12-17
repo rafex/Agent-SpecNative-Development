@@ -4,6 +4,8 @@
 //! `ASN_TEST_MCP_SCRIPT`); si faltan, las pruebas se omiten con un aviso. Opera sobre este repositorio
 //! sólo en lectura: nada se aprueba, así que nada se escribe.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -35,7 +37,9 @@ impl Prompter for NoPrompts {
 
 fn paths() -> Option<(PathBuf, PathBuf, PathBuf)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..").canonicalize().ok()?;
-    let python = std::env::var_os("ASN_TEST_MCP_PYTHON").map(PathBuf::from).unwrap_or_else(|| root.join(".specnative/.venv/bin/python"));
+    let python = std::env::var_os("ASN_TEST_MCP_PYTHON")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(".specnative/.venv/bin/python"));
     let script = std::env::var_os("ASN_TEST_MCP_SCRIPT")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("../SpecNative-Development/tools/specnative_mcp.py"));
@@ -78,7 +82,8 @@ async fn run_asn(base: &str, inputs: &[&str], extra: &[&str]) -> Option<(i32, St
         history: Some(Arc::new(NullHistory)),
     };
     let (root_s, python_s, script_s) = (root.to_str()?, python.to_str()?, script.to_str()?);
-    let mut argv = vec!["asn", "--repo", root_s, "--mcp-python", python_s, "--mcp-script", script_s, "--secrets-backend", "none"];
+    let mut argv =
+        vec!["asn", "--repo", root_s, "--mcp-python", python_s, "--mcp-script", script_s, "--secrets-backend", "none"];
     argv.extend_from_slice(extra);
     let mut term = ScriptedTerminal::new(inputs);
     let code = run(Cli::try_parse_from(argv).unwrap(), &ctx, &mut term, &mut NoPrompts).await;
@@ -88,7 +93,9 @@ async fn run_asn(base: &str, inputs: &[&str], extra: &[&str]) -> Option<(i32, St
 #[tokio::test]
 async fn a_conversation_reaches_the_provider_with_the_real_read_only_catalog() {
     let (base, log) = serve(vec![(200, text_reply("¿Qué problema resuelve el portal?"))]).await;
-    let Some((code, out, _logs)) = run_asn(&base, &["Quiero un portal Wi-Fi", "/quit"], &["--initiative", "e2e-demo"]).await else {
+    let Some((code, out, _logs)) =
+        run_asn(&base, &["Quiero un portal Wi-Fi", "/quit"], &["--initiative", "e2e-demo"]).await
+    else {
         return;
     };
 
@@ -97,11 +104,23 @@ async fn a_conversation_reaches_the_provider_with_the_real_read_only_catalog() {
     assert!(out.contains("Modelo activo: gpt-x") && out.contains("¿Qué problema resuelve el portal?"), "{out}");
 
     let request = log.lock().unwrap()[0].clone();
-    assert!(request.request_line.starts_with("POST /v1/chat/completions") || request.request_line.contains("chat/completions"), "{}", request.request_line);
+    assert!(
+        request.request_line.starts_with("POST /v1/chat/completions")
+            || request.request_line.contains("chat/completions"),
+        "{}",
+        request.request_line
+    );
     let body: Value = serde_json::from_str(&request.body).unwrap();
-    let tools: Vec<&str> = body["tools"].as_array().unwrap().iter().filter_map(|t| t["function"]["name"].as_str()).collect();
-    assert!(tools.contains(&"propose_change") && tools.contains(&"status") && tools.contains(&"read_spec"), "{tools:?}");
-    assert!(!tools.iter().any(|t| t.starts_with("write_") || *t == "apply_spec_template"), "el modelo no debe ver herramientas de escritura: {tools:?}");
+    let tools: Vec<&str> =
+        body["tools"].as_array().unwrap().iter().filter_map(|t| t["function"]["name"].as_str()).collect();
+    assert!(
+        tools.contains(&"propose_change") && tools.contains(&"status") && tools.contains(&"read_spec"),
+        "{tools:?}"
+    );
+    assert!(
+        !tools.iter().any(|t| t.starts_with("write_") || *t == "apply_spec_template"),
+        "el modelo no debe ver herramientas de escritura: {tools:?}"
+    );
     assert!(body["messages"].to_string().contains("Quiero un portal Wi-Fi"));
 }
 
@@ -158,7 +177,8 @@ async fn the_project_index_is_built_checked_and_searched_through_the_real_mcp() 
         failures: Arc::new(FailureLog::new(vec![logs.path().to_path_buf()])),
         history: Some(Arc::new(NullHistory)),
     };
-    let (repo_s, python_s, script_s) = (repo.path().to_str().unwrap(), python.to_str().unwrap(), script.to_str().unwrap());
+    let (repo_s, python_s, script_s) =
+        (repo.path().to_str().unwrap(), python.to_str().unwrap(), script.to_str().unwrap());
     let run_index = |args: Vec<&'static str>| {
         let (ctx, repo_s, python_s, script_s) = (&ctx, repo_s, python_s, script_s);
         async move {
@@ -188,7 +208,9 @@ async fn the_project_index_is_built_checked_and_searched_through_the_real_mcp() 
     let decision = std::fs::read_dir(repo.path().join("spec-native/decisions"))
         .unwrap()
         .map(|e| e.unwrap().path())
-        .find(|p| p.extension().is_some_and(|x| x == "md") && p.file_name().unwrap().to_string_lossy().starts_with("DEC-"))
+        .find(|p| {
+            p.extension().is_some_and(|x| x == "md") && p.file_name().unwrap().to_string_lossy().starts_with("DEC-")
+        })
         .unwrap();
     let mut text = std::fs::read_to_string(&decision).unwrap();
     text.push_str("\nuna nota nueva\n");
@@ -228,8 +250,17 @@ async fn a_conversation_is_saved_in_the_sqlite_history_with_its_model_calls() {
         history: None,
     };
     let argv = [
-        "asn", "--repo", repo.path().to_str().unwrap(), "--mcp-python", python.to_str().unwrap(), "--mcp-script",
-        script.to_str().unwrap(), "--secrets-backend", "none", "--initiative", "demo-memoria",
+        "asn",
+        "--repo",
+        repo.path().to_str().unwrap(),
+        "--mcp-python",
+        python.to_str().unwrap(),
+        "--mcp-script",
+        script.to_str().unwrap(),
+        "--secrets-backend",
+        "none",
+        "--initiative",
+        "demo-memoria",
     ];
     let mut term = ScriptedTerminal::new(&["¿Qué es SpecNative?", "/quit"]);
     let code = run(Cli::try_parse_from(argv).unwrap(), &ctx, &mut term, &mut NoPrompts).await;
@@ -243,7 +274,10 @@ async fn a_conversation_is_saved_in_the_sqlite_history_with_its_model_calls() {
     assert_eq!(records.turns[0]["initiative"], "demo-memoria");
     assert_eq!(records.calls.len(), 1, "una petición al modelo");
     let call = &records.calls[0];
-    assert_eq!((call["model"].as_str(), call["request_type"].as_str(), call["success"].as_i64()), (Some("gpt-x"), Some("chat"), Some(1)));
+    assert_eq!(
+        (call["model"].as_str(), call["request_type"].as_str(), call["success"].as_i64()),
+        (Some("gpt-x"), Some("chat"), Some(1))
+    );
     assert_eq!((call["input_tokens"].as_i64(), call["output_tokens"].as_i64()), (Some(1), Some(1)));
     let endpoint = call["endpoint"].as_str().unwrap();
     assert!(endpoint.starts_with("http://127.0.0.1:") && !endpoint.contains("tok-E2E"), "{endpoint}");
@@ -271,8 +305,19 @@ async fn the_preflight_is_optional_only_for_the_legacy_entry_point() {
                 failures: Arc::new(FailureLog::new(vec![logs.path().to_path_buf()])),
                 history: Some(Arc::new(NullHistory)),
             };
-            let mut argv = vec!["asn", "--repo", repo.path().to_str().unwrap(), "--mcp-python", python.to_str().unwrap(),
-                "--mcp-script", script.to_str().unwrap(), "--secrets-backend", "none", "--initiative", "demo"];
+            let mut argv = vec![
+                "asn",
+                "--repo",
+                repo.path().to_str().unwrap(),
+                "--mcp-python",
+                python.to_str().unwrap(),
+                "--mcp-script",
+                script.to_str().unwrap(),
+                "--secrets-backend",
+                "none",
+                "--initiative",
+                "demo",
+            ];
             argv.extend(flag);
             let mut cli = Cli::try_parse_from(argv).unwrap();
             cli.optional_preflight = optional;

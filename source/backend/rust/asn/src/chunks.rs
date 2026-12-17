@@ -25,7 +25,8 @@ pub const PARAGRAPH: &str = "paragraph";
 static HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(#{1,6})\s+(.+?)\s*#*\s*$").expect("la expresión de títulos es válida"));
 #[allow(clippy::expect_used)]
-static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(```|~~~)").expect("la expresión de bloques es válida"));
+static FENCE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*(```|~~~)").expect("la expresión de bloques es válida"));
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {
@@ -54,7 +55,8 @@ fn first_chars(text: &str, limit: usize) -> String {
 
 /// Divide por los separadores de línea de `str.splitlines()` de Python, sin la cadena vacía final.
 fn split_lines(text: &str) -> Vec<&str> {
-    let is_break = |c: char| matches!(c, '\n' | '\r' | '\x0b' | '\x0c' | '\x1c'..='\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}');
+    let is_break =
+        |c: char| matches!(c, '\n' | '\r' | '\x0b' | '\x0c' | '\x1c'..='\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}');
     let mut lines = Vec::new();
     let mut start = 0;
     let mut chars = text.char_indices().peekable();
@@ -143,7 +145,7 @@ fn sections_of(text: &str) -> (Option<String>, Vec<(String, Vec<&str>)>) {
             lines.push(line);
             continue;
         };
-        sections.push((std::mem::replace(&mut heading, String::new()), std::mem::take(&mut lines)));
+        sections.push((std::mem::take(&mut heading), std::mem::take(&mut lines)));
         let level = captures[1].len();
         let name = captures[2].to_string();
         if level == 1 && title.is_none() {
@@ -214,7 +216,8 @@ pub fn split_document(text: &str, fallback_title: &str, max_chars: usize) -> Vec
         let own_text = first_chars(&paragraphs.join("\n\n"), max_chars);
         let section = add(&mut chunks, HEADING_LEVEL, heading, own_text, 0);
         for paragraph in paragraphs {
-            let pieces = if char_len(paragraph) > max_chars { cut(paragraph, max_chars) } else { vec![paragraph.clone()] };
+            let pieces =
+                if char_len(paragraph) > max_chars { cut(paragraph, max_chars) } else { vec![paragraph.clone()] };
             for piece in pieces {
                 add(&mut chunks, PARAGRAPH, heading, piece, section);
             }
@@ -281,11 +284,8 @@ mod tests {
     fn an_oversized_paragraph_is_cut_at_line_boundaries_and_then_inside_a_line() {
         let long_line = "x".repeat(25);
         let text = format!("# T\n\nuno\ndos\n{long_line}\ntres\n");
-        let pieces: Vec<String> = split_document(&text, "t", 10)
-            .into_iter()
-            .filter(|c| c.level == PARAGRAPH)
-            .map(|c| c.text)
-            .collect();
+        let pieces: Vec<String> =
+            split_document(&text, "t", 10).into_iter().filter(|c| c.level == PARAGRAPH).map(|c| c.text).collect();
         assert_eq!(pieces, vec!["uno\ndos", "xxxxxxxxxx", "xxxxxxxxxx", "xxxxx\ntres"]);
     }
 

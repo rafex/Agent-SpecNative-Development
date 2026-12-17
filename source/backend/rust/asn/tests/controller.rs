@@ -1,5 +1,7 @@
 //! Controlador interactivo con terminal guionado, MCP falso y modelo simulado.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 mod support;
 
 use std::sync::Arc;
@@ -26,17 +28,18 @@ impl Harness {
         let connector = FakeConnector::default();
         let mcp = Arc::new(SpecNativeMcp::connect(connector.clone()).await.unwrap());
         let failures = Arc::new(FailureLog::new(vec![log_dir.path().to_path_buf()]));
-        let controller = Controller::new(
-            config_for(repo.path()),
-            ScriptedTerminal::new(inputs),
-            failures,
-            Arc::new(NullHistory),
-        )
-        .with_api_key(Some("sk-proj-SECRETSECRET".into()));
+        let controller =
+            Controller::new(config_for(repo.path()), ScriptedTerminal::new(inputs), failures, Arc::new(NullHistory))
+                .with_api_key(Some("sk-proj-SECRETSECRET".into()));
         Self { controller, mcp, connector, log_dir, _repo: repo }
     }
 
-    async fn run(&mut self, turns: Vec<MockTurn>, initiative: Option<&str>, preflight: bool) -> Result<i32, ControllerError> {
+    async fn run(
+        &mut self,
+        turns: Vec<MockTurn>,
+        initiative: Option<&str>,
+        preflight: bool,
+    ) -> Result<i32, ControllerError> {
         let (model, _) = built_model(turns, "gpt-x");
         self.controller.run(self.mcp.clone(), || Ok(model), initiative, preflight).await
     }
@@ -46,7 +49,14 @@ impl Harness {
     }
 
     fn writes(&self) -> Vec<String> {
-        self.connector.calls.lock().unwrap().iter().map(|(n, _)| n.clone()).filter(|n| n.starts_with("write_")).collect()
+        self.connector
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(n, _)| n.clone())
+            .filter(|n| n.starts_with("write_"))
+            .collect()
     }
 
     fn failures(&self) -> Vec<serde_json::Value> {
@@ -138,11 +148,7 @@ async fn a_failing_preflight_stops_before_building_the_model() {
     *h.connector.validation.lock().unwrap() = "Validation failed: falta PRODUCT.md".into();
     let (model, _) = built_model(vec![], "gpt-x");
     let mut built = Some(model);
-    let code = h
-        .controller
-        .run(h.mcp.clone(), || Ok(built.take().unwrap()), Some("demo"), true)
-        .await
-        .unwrap();
+    let code = h.controller.run(h.mcp.clone(), || Ok(built.take().unwrap()), Some("demo"), true).await.unwrap();
     assert_eq!(code, 2);
     assert!(built.is_some(), "no debe construir el modelo");
     assert!(h.output().contains("Preflight SpecNative falló"));
@@ -194,7 +200,11 @@ async fn an_abbreviated_replacement_is_flagged_before_the_confirmation() {
     let confirm = out.find("Al aprobar, ASN usará").expect(&out);
     assert!(marker < confirm && shrink < confirm, "los avisos deben salir antes de pedir confirmación: {out}");
     assert!(out.contains("incluye «... (rest of SPEC omitted for brevity) ...»"), "{out}");
-    assert!(out.contains(&format!("de {} a {} bytes", original.len(), abbreviated.len())) && out.contains("de 9 a 1 secciones"), "{out}");
+    assert!(
+        out.contains(&format!("de {} a {} bytes", original.len(), abbreviated.len()))
+            && out.contains("de 9 a 1 secciones"),
+        "{out}"
+    );
     assert!(h.writes().is_empty(), "el aviso informa; sin confirmar no se escribe nada");
     assert_eq!(std::fs::read_to_string(&spec).unwrap(), original);
 }

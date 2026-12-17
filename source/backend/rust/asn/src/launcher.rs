@@ -105,9 +105,13 @@ mod tests {
     fn the_global_runtime_comes_second_and_extra_arguments_reach_the_server() {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path().canonicalize().unwrap();
-        let command = plan(&os(&["--repo", repo.to_str().unwrap(), "--enable-write-tools"]), tmp.path(), global).unwrap();
+        let command =
+            plan(&os(&["--repo", repo.to_str().unwrap(), "--enable-write-tools"]), tmp.path(), global).unwrap();
         assert_eq!(command.program, PathBuf::from("/g/python"));
-        assert_eq!(command.args, ["/g/mcp.py", "--repo", repo.to_str().unwrap(), "--enable-write-tools"].map(OsString::from));
+        assert_eq!(
+            command.args,
+            ["/g/mcp.py", "--repo", repo.to_str().unwrap(), "--enable-write-tools"].map(OsString::from)
+        );
     }
 
     #[test]

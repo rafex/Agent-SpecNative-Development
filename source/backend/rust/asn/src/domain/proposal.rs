@@ -135,7 +135,10 @@ mod tests {
         let repo = repo_with_spec(&spec);
         let warnings = proposal("## Resumen\ntexto\n## Riesgos\n- uno\n").replacement_warnings(repo.path());
         assert_eq!(warnings.len(), 1, "{warnings:?}");
-        assert!(warnings[0].contains(&format!("de {} a ", spec.len())) && warnings[0].contains("de 9 a 2 secciones"), "{warnings:?}");
+        assert!(
+            warnings[0].contains(&format!("de {} a ", spec.len())) && warnings[0].contains("de 9 a 2 secciones"),
+            "{warnings:?}"
+        );
         assert!(warnings[0].contains("(-"), "{warnings:?}");
         assert!(warnings[0].contains("SPEC.md"));
     }
@@ -163,9 +166,6 @@ mod tests {
 
     #[test]
     fn tasks_proposals_point_at_the_tasks_file() {
-        assert_eq!(
-            Document::Tasks.path(Path::new("/r"), "demo"),
-            PathBuf::from("/r/spec-native/tasks/demo/TASKS.md")
-        );
+        assert_eq!(Document::Tasks.path(Path::new("/r"), "demo"), PathBuf::from("/r/spec-native/tasks/demo/TASKS.md"));
     }
 }

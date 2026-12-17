@@ -77,7 +77,8 @@ impl<C: Connector> SessionManager<C> {
         failures: Arc<FailureLog>,
         connector: Arc<ConnectorFactory<C>>,
     ) -> Self {
-        let eval_dir: PathBuf = env.get("TMPDIR").filter(|v| !v.is_empty()).map_or_else(std::env::temp_dir, PathBuf::from);
+        let eval_dir: PathBuf =
+            env.get("TMPDIR").filter(|v| !v.is_empty()).map_or_else(std::env::temp_dir, PathBuf::from);
         let models: Arc<ModelFactory> =
             Arc::new(move |config, credentials| build_traced(config, credentials, Some(&eval_dir)));
         Self { config, env, runner, failures, connector, models, history: None, sessions: Mutex::new(HashMap::new()) }
@@ -105,7 +106,14 @@ impl<C: Connector> SessionManager<C> {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn record(&self, operation: &str, error: &(dyn std::error::Error + 'static), meta: &Meta, attempts: usize, detail: bool) {
+    fn record(
+        &self,
+        operation: &str,
+        error: &(dyn std::error::Error + 'static),
+        meta: &Meta,
+        attempts: usize,
+        detail: bool,
+    ) {
         let mut failure = Failure::new(operation, error)
             .model(&meta.model)
             .endpoint(meta.endpoint.as_deref())
@@ -119,7 +127,8 @@ impl<C: Connector> SessionManager<C> {
     }
 
     fn meta_for(&self, config: &Config, credentials: Option<&ResolvedCredentials>) -> Meta {
-        let model = credentials.map(|c| c.model.clone()).filter(|m| !m.is_empty()).unwrap_or_else(|| config.model.clone());
+        let model =
+            credentials.map(|c| c.model.clone()).filter(|m| !m.is_empty()).unwrap_or_else(|| config.model.clone());
         Meta {
             effort: effective_reasoning_effort(config, Some(&model)),
             endpoint: credentials.and_then(|c| c.api_base.clone()).or_else(|| config.api_base.clone()),
@@ -191,7 +200,9 @@ impl<C: Connector> SessionManager<C> {
         credentials: &ResolvedCredentials,
         initiative: Option<&str>,
     ) -> Result<Arc<AgentSession<C>>, StartFailure> {
-        let mcp = Arc::new(SpecNativeMcp::connect((self.connector)(config)).await.map_err(|e| StartFailure::Other(e.into()))?);
+        let mcp = Arc::new(
+            SpecNativeMcp::connect((self.connector)(config)).await.map_err(|e| StartFailure::Other(e.into()))?,
+        );
         let built = self.open(config, credentials, initiative, &mcp).await;
         if built.is_err() {
             mcp.close().await;
@@ -250,7 +261,11 @@ impl<C: Connector> SessionManager<C> {
         };
         let plain = matches!(error, SessionError::Session(_));
         self.record(operation, &error, meta, attempts_of(&error), !plain);
-        if plain || recoverable { Ok(error_status(session_id, failure_text(&error))) } else { Err(failure_text(&error)) }
+        if plain || recoverable {
+            Ok(error_status(session_id, failure_text(&error)))
+        } else {
+            Err(failure_text(&error))
+        }
     }
 
     pub async fn message(&self, session_id: &str, message: &str) -> Result<Value, String> {

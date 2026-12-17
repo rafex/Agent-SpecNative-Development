@@ -45,13 +45,7 @@ pub const READ_ONLY_TOOLS: &[&str] = &[
 ];
 
 /// Operaciones que el controlador puede ejecutar tras la aprobación del usuario.
-pub const APPROVABLE_TOOLS: &[&str] = &[
-    "write_spec",
-    "write_tasks",
-    "apply_spec_template",
-    "validate",
-    "health_check",
-];
+pub const APPROVABLE_TOOLS: &[&str] = &["write_spec", "write_tasks", "apply_spec_template", "validate", "health_check"];
 
 /// Bandera con que el servidor registra sus herramientas de escritura.
 pub const WRITE_FLAG: &str = "--enable-write-tools";
@@ -91,10 +85,7 @@ pub struct ProcessConnector {
 
 impl ProcessConnector {
     pub fn new(repo: impl Into<std::path::PathBuf>, explicit: Option<McpRuntime>) -> Self {
-        Self {
-            repo: repo.into(),
-            explicit,
-        }
+        Self { repo: repo.into(), explicit }
     }
 
     fn command(&self, extra: &[&str]) -> Result<McpCommand, McpError> {
@@ -136,12 +127,7 @@ impl<C: Connector> SpecNativeMcp<C> {
     pub async fn connect(connector: C) -> Result<Self, McpError> {
         let main = connector.connect(&[]).await?;
         let tools = list(&main).await?;
-        Ok(Self {
-            connector,
-            main,
-            tools,
-            approval: Mutex::new(None),
-        })
+        Ok(Self { connector, main, tools, approval: Mutex::new(None) })
     }
 
     /// Herramientas de lectura para el agente, como herramientas dinámicas de Rig.
@@ -165,17 +151,11 @@ impl<C: Connector> SpecNativeMcp<C> {
     /// Abre una operación aprobada; sólo permite las herramientas declaradas en `required`.
     pub async fn approved(&self, required: &[&str]) -> Result<ApprovedCalls, McpError> {
         if let Some(unsupported) = required.iter().find(|name| !APPROVABLE_TOOLS.contains(name)) {
-            return Err(McpError::NotAllowed(format!(
-                "Unsupported approved MCP operation: {unsupported}"
-            )));
+            return Err(McpError::NotAllowed(format!("Unsupported approved MCP operation: {unsupported}")));
         }
         let allowed: BTreeSet<String> = required.iter().map(ToString::to_string).collect();
         if self.backend_for(required) == Backend::Project {
-            return Ok(ApprovedCalls {
-                connection: self.main.clone(),
-                allowed,
-                backend: Backend::Project,
-            });
+            return Ok(ApprovedCalls { connection: self.main.clone(), allowed, backend: Backend::Project });
         }
         let mut slot = self.approval.lock().await;
         if slot.is_none() {
@@ -186,11 +166,7 @@ impl<C: Connector> SpecNativeMcp<C> {
         let Some(approval) = slot.as_ref() else {
             return Err(McpError::Transport("conexión de aprobación no disponible".into()));
         };
-        let missing: Vec<&str> = required
-            .iter()
-            .copied()
-            .filter(|name| !approval.tools.contains(*name))
-            .collect();
+        let missing: Vec<&str> = required.iter().copied().filter(|name| !approval.tools.contains(*name)).collect();
         if !missing.is_empty() {
             let mut names = missing;
             names.sort_unstable();
@@ -201,11 +177,7 @@ impl<C: Connector> SpecNativeMcp<C> {
                 names.join(", ")
             )));
         }
-        Ok(ApprovedCalls {
-            connection: approval.connection.clone(),
-            allowed,
-            backend: Backend::WriteEnabled,
-        })
+        Ok(ApprovedCalls { connection: approval.connection.clone(), allowed, backend: Backend::WriteEnabled })
     }
 
     /// Cierra las conexiones abiertas.
@@ -244,9 +216,7 @@ impl ApprovedCalls {
 
     pub async fn call(&self, name: &str, arguments: Value) -> Result<Value, McpError> {
         if !self.allowed.contains(name) {
-            return Err(McpError::NotAllowed(
-                "La operación MCP no fue declarada para esta aprobación".into(),
-            ));
+            return Err(McpError::NotAllowed("La operación MCP no fue declarada para esta aprobación".into()));
         }
         call_tool(&self.connection, name, arguments).await
     }
@@ -292,10 +262,7 @@ pub fn tool_result_value(name: &str, result: &CallToolResult) -> Result<Value, M
             Value::String(text) => text.clone(),
             other => other.to_string(),
         };
-        return Err(McpError::Tool {
-            tool: name.to_string(),
-            message,
-        });
+        return Err(McpError::Tool { tool: name.to_string(), message });
     }
     Ok(value)
 }

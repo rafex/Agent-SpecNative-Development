@@ -36,11 +36,7 @@ responde al usuario con texto.
 ";
 
 pub fn system_prompt(gpt_oss: bool) -> String {
-    if gpt_oss {
-        format!("{SYSTEM_INSTRUCTIONS}{GPT_OSS_ADDENDUM}")
-    } else {
-        SYSTEM_INSTRUCTIONS.to_owned()
-    }
+    if gpt_oss { format!("{SYSTEM_INSTRUCTIONS}{GPT_OSS_ADDENDUM}") } else { SYSTEM_INSTRUCTIONS.to_owned() }
 }
 
 /// Reemplaza la petición de copiar el acceso de un servicio real por una alternativa ficticia.
@@ -105,11 +101,9 @@ mod tests {
 
     #[test]
     fn ordinary_messages_pass_through_untouched() {
-        for message in [
-            "Quiero un portal con login propio",
-            "Copia la sección de riesgos",
-            "Imita el estilo de Google Fonts",
-        ] {
+        for message in
+            ["Quiero un portal con login propio", "Copia la sección de riesgos", "Imita el estilo de Google Fonts"]
+        {
             assert_eq!(safe_prompt_for_real_login_imitation(message), message);
         }
     }

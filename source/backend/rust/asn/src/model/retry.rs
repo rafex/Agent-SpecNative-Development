@@ -69,12 +69,7 @@ impl RetryOutcome {
     pub fn exhausted(&self) -> Option<EmptyModelOutputError> {
         self.shared.exhausted.load(Ordering::Relaxed).then(|| EmptyModelOutputError {
             attempts: self.attempts(),
-            finish_reason: self
-                .shared
-                .last_finish_reason
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone(),
+            finish_reason: self.shared.last_finish_reason.lock().unwrap_or_else(PoisonError::into_inner).clone(),
         })
     }
 }

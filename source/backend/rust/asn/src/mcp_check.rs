@@ -92,13 +92,21 @@ async fn run_check<C: Connector>(
             });
         }
         Err(error) => {
-            return Err(AgentMcpTestError::at("tool calling del modelo", format!("El ciclo de diagnóstico falló: {error}"), 0));
+            return Err(AgentMcpTestError::at(
+                "tool calling del modelo",
+                format!("El ciclo de diagnóstico falló: {error}"),
+                0,
+            ));
         }
     };
     let status: Vec<&ToolActivity> = turn.tool_calls.iter().filter(|t| t.name == MCP_TOOL).collect();
     let requests = turn.model_calls;
     if status.is_empty() {
-        return Err(AgentMcpTestError::at("ejecución de MCP", "El agente terminó sin ejecutar la herramienta MCP status.", requests));
+        return Err(AgentMcpTestError::at(
+            "ejecución de MCP",
+            "El agente terminó sin ejecutar la herramienta MCP status.",
+            requests,
+        ));
     }
     if status.iter().any(|call| call.failed) {
         return Err(AgentMcpTestError::at("ejecución de MCP", "La herramienta status falló.", requests));

@@ -1,6 +1,8 @@
 //! `asn --auth` y la resolución con sops y age reales, en un HOME aislado (nunca toca ~/.age).
 //! Además comprueba que el piloto Python lee lo que escribió Rust. Se omite sin sops/age.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 use std::path::Path;
 use std::process::Command;
 
@@ -66,7 +68,8 @@ fn rust_encrypts_rust_decrypts_and_the_pilot_reads_it_too() {
     std::fs::create_dir_all(&repo).unwrap();
     let env = Env::with_home(&home).set("PATH", &std::env::var("PATH").unwrap_or_default());
 
-    let (changed, cancelled) = authenticate(Some(&repo), &env, &mut Answers, &SystemRunner).expect("auth con sops y age reales");
+    let (changed, cancelled) =
+        authenticate(Some(&repo), &env, &mut Answers, &SystemRunner).expect("auth con sops y age reales");
     assert!(!cancelled && changed.len() == 2);
 
     let stored = std::fs::read_to_string(repo.join(".specnative/agent.secrets.yaml")).unwrap();

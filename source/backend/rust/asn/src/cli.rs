@@ -7,15 +7,15 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use crate::config::{Config, LoadOptions, SecretsBackend, effective_reasoning_effort, load_config};
 use crate::controller::{Controller, ControllerError, Terminal};
+use crate::database::database_path;
+use crate::embeddings::check_embeddings;
 use crate::env::Env;
 use crate::failure_log::{Failure, FailureLog};
-use crate::embeddings::check_embeddings;
 use crate::history::History;
 use crate::history_setup;
 use crate::history_store::HistoryStore;
-use crate::database::database_path;
-use crate::mcp::{ProcessConnector, SpecNativeMcp, resolve_project_repo};
 use crate::mcp::discovery::McpRuntime;
+use crate::mcp::{ProcessConnector, SpecNativeMcp, resolve_project_repo};
 use crate::mcp_check::check_agent_mcp;
 use crate::model::{ModelError, build_traced};
 use crate::process::CommandRunner;
@@ -206,12 +206,7 @@ fn resolved(path: &Path) -> PathBuf {
 }
 
 /// Ejecuta la línea de comandos y devuelve el código de salida.
-pub async fn run<T: Terminal>(
-    cli: Cli,
-    ctx: &Context,
-    term: &mut T,
-    prompter: &mut dyn Prompter,
-) -> i32 {
+pub async fn run<T: Terminal>(cli: Cli, ctx: &Context, term: &mut T, prompter: &mut dyn Prompter) -> i32 {
     if cli.auth {
         return run_auth(&cli, ctx, term, prompter);
     }
@@ -249,7 +244,12 @@ pub async fn run<T: Terminal>(
             let missing = missing_credential_names(&config, &credentials);
             if !missing.is_empty() {
                 let message = credential_setup_message(&missing, &config.api_key_env);
-                record(ctx, Failure::new("credentials", &std::io::Error::other(message.clone())).model(&config.model), &config, None);
+                record(
+                    ctx,
+                    Failure::new("credentials", &std::io::Error::other(message.clone())).model(&config.model),
+                    &config,
+                    None,
+                );
                 term.say(&message);
                 return 2;
             }
@@ -301,7 +301,8 @@ fn run_auth<T: Terminal>(cli: &Cli, ctx: &Context, term: &mut T, prompter: &mut 
             0
         }
         Ok((changed, false)) => {
-            let scope = project.map_or_else(|| "tu usuario".to_owned(), |p| format!("el proyecto {}", resolved(p).display()));
+            let scope =
+                project.map_or_else(|| "tu usuario".to_owned(), |p| format!("el proyecto {}", resolved(p).display()));
             term.say(&format!("API key cifrada y configuración ASN actualizada para {scope}."));
             for path in changed {
                 term.say(&format!("- {}", path.display()));
@@ -402,7 +403,9 @@ async fn run_test<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, cre
 }
 
 async fn run_test_embeddings<T: Terminal>(ctx: &Context, term: &mut T, config: &Config) -> i32 {
-    let (key, base) = history_setup::embedding_endpoint(&ctx.env, config, || resolve_credentials(config, &ctx.env, ctx.runner.as_ref()).ok());
+    let (key, base) = history_setup::embedding_endpoint(&ctx.env, config, || {
+        resolve_credentials(config, &ctx.env, ctx.runner.as_ref()).ok()
+    });
     let result = match check_embeddings(key.as_deref(), config.embedding_model.as_deref(), base.as_deref()).await {
         Ok(result) => result,
         Err(error) => {
@@ -426,7 +429,12 @@ async fn run_test_embeddings<T: Terminal>(ctx: &Context, term: &mut T, config: &
     0
 }
 
-fn history_for<T: Terminal>(ctx: &Context, config: &Config, credentials: &ResolvedCredentials, term: &mut T) -> Arc<dyn History> {
+fn history_for<T: Terminal>(
+    ctx: &Context,
+    config: &Config,
+    credentials: &ResolvedCredentials,
+    term: &mut T,
+) -> Arc<dyn History> {
     let (history, notice) = history_setup::history_for(&ctx.env, config, credentials, ctx.history.as_ref());
     if let Some(notice) = notice {
         term.say(&notice);
@@ -434,7 +442,12 @@ fn history_for<T: Terminal>(ctx: &Context, config: &Config, credentials: &Resolv
     history
 }
 
-async fn run_models<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
+async fn run_models<T: Terminal>(
+    ctx: &Context,
+    term: &mut T,
+    config: &Config,
+    credentials: &ResolvedCredentials,
+) -> i32 {
     match list_provider_models(credentials).await {
         Err(error) => {
             record(ctx, Failure::new("provider_models", &error).model(&credentials.model), config, Some(credentials));
@@ -463,7 +476,12 @@ fn connector(config: &Config) -> ProcessConnector {
     ProcessConnector::new(config.repo.clone(), config.mcp.clone().map(|m: McpRuntime| m))
 }
 
-async fn run_test_mcp<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
+async fn run_test_mcp<T: Terminal>(
+    ctx: &Context,
+    term: &mut T,
+    config: &Config,
+    credentials: &ResolvedCredentials,
+) -> i32 {
     let model = match build_traced(config, credentials, Some(&eval_dir(ctx))) {
         Ok(model) => model,
         Err(error) => {

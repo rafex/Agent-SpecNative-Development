@@ -1,0 +1,19 @@
+# Envoltura de la CI (regla 06): sólo invoca targets del Makefile; la lógica vive en
+# helpers/shell/container.sh y helpers/shell/rust.sh y se ejecuta igual en local con `make ci`.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: CI en contenedor (formato, lint, pruebas)
+        run: make ci CONTAINER_RUNTIME=podman CONTAINER_LOG_FILE=/tmp/asn-ci/log-container.log

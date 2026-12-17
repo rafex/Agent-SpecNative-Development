@@ -1,6 +1,8 @@
 //! La ruta del MCP global se copia de `install.py`, un asset de release que no se puede importar.
 //! Esta prueba falla si el instalador del framework y `global_runtime_root` divergen.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -31,9 +33,6 @@ fn global_runtime_location_matches_the_frameworks_installer() {
     };
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let expected = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-    let env = PathEnv {
-        home: Some(home.path().to_path_buf()),
-        ..PathEnv::default()
-    };
+    let env = PathEnv { home: Some(home.path().to_path_buf()), ..PathEnv::default() };
     assert_eq!(global_runtime_root(Platform::current(), &env), expected);
 }

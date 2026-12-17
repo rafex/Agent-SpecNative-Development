@@ -72,8 +72,11 @@ pub struct SpecNativeAgent {
     max_steps: usize,
     backoff_scale: u32,
     calls: Option<Arc<dyn History>>,
-    notices: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    notices: Option<Notices>,
 }
+
+/// Dónde se avisa al usuario de un reintento (por defecto, stderr).
+pub type Notices = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl SpecNativeAgent {
     pub fn new(
@@ -132,7 +135,7 @@ impl SpecNativeAgent {
 
     /// Dónde se avisa al usuario de una espera; por defecto, la salida de error.
     #[must_use]
-    pub fn with_notices(mut self, notices: Arc<dyn Fn(&str) + Send + Sync>) -> Self {
+    pub fn with_notices(mut self, notices: Notices) -> Self {
         self.notices = Some(notices);
         self
     }
@@ -144,12 +147,7 @@ impl SpecNativeAgent {
         self
     }
 
-    pub async fn run_turn(
-        &self,
-        message: &str,
-        context: &str,
-        memories: &[Memory],
-    ) -> Result<TurnResult, AgentError> {
+    pub async fn run_turn(&self, message: &str, context: &str, memories: &[Memory]) -> Result<TurnResult, AgentError> {
         let task = build_task(&self.initiative, &self.question_mode, context, memories, message);
         self.run_task(task).await
     }
@@ -172,10 +170,7 @@ impl SpecNativeAgent {
                     self.profile.api_base.as_deref(),
                 ));
             }
-            let result = request
-                .add_hook(retry.with_backoff_scale(self.backoff_scale))
-                .max_turns(self.max_steps)
-                .await;
+            let result = request.add_hook(retry.with_backoff_scale(self.backoff_scale)).max_turns(self.max_steps).await;
             let error = match result {
                 Ok(response) => {
                     return Ok(TurnResult {

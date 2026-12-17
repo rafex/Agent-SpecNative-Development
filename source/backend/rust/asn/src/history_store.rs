@@ -174,12 +174,16 @@ impl HistoryStore {
         let events: Vec<Value> = text
             .lines()
             .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-            .filter(|record| record.is_object() && matches!(record.get("event").and_then(Value::as_str), Some("user" | "agent")))
+            .filter(|record| {
+                record.is_object() && matches!(record.get("event").and_then(Value::as_str), Some("user" | "agent"))
+            })
             .collect();
         let mut connection = self.connect()?;
         let transaction = connection.transaction()?;
         let imported = transaction
-            .query_row("SELECT value FROM metadata WHERE key='legacy_jsonl_imported'", [], |row| row.get::<_, String>(0))
+            .query_row("SELECT value FROM metadata WHERE key='legacy_jsonl_imported'", [], |row| {
+                row.get::<_, String>(0)
+            })
             .is_ok();
         if imported {
             return Ok(());
@@ -191,7 +195,8 @@ impl HistoryStore {
             } else if let Some(user) = pending.filter(|user| user.get("initiative") == record.get("initiative")) {
                 let user_message = py_str(user.get("message"));
                 let assistant_message = py_str(record.get("response"));
-                let digest = sha256_hex(&format!("{}\0{user_message}\0{assistant_message}", py_str(user.get("timestamp"))));
+                let digest =
+                    sha256_hex(&format!("{}\0{user_message}\0{assistant_message}", py_str(user.get("timestamp"))));
                 let timestamp = if truthy(user.get("timestamp")) {
                     py_str(user.get("timestamp"))
                 } else if truthy(record.get("timestamp")) {
@@ -199,7 +204,8 @@ impl HistoryStore {
                 } else {
                     now()
                 };
-                let initiative = if truthy(record.get("initiative")) { py_str(record.get("initiative")) } else { String::new() };
+                let initiative =
+                    if truthy(record.get("initiative")) { py_str(record.get("initiative")) } else { String::new() };
                 transaction.execute(
                     "INSERT OR IGNORE INTO turns(timestamp,initiative,user_message,assistant_message,source_hash) VALUES(?,?,?,?,?)",
                     params![timestamp, initiative, user_message, assistant_message, digest],
@@ -258,7 +264,9 @@ impl HistoryStore {
                     let value = match row.get_ref(position)? {
                         ValueRef::Null => Value::Null,
                         ValueRef::Integer(number) => Value::from(number),
-                        ValueRef::Real(number) => serde_json::Number::from_f64(number).map_or(Value::Null, Value::Number),
+                        ValueRef::Real(number) => {
+                            serde_json::Number::from_f64(number).map_or(Value::Null, Value::Number)
+                        }
                         ValueRef::Text(text) => Value::String(String::from_utf8_lossy(text).into_owned()),
                         ValueRef::Blob(_) => Value::Null,
                     };

@@ -1,5 +1,7 @@
 //! `--test-mcp`: el ciclo modelo → status → modelo contra un MCP falso y un modelo simulado.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 mod support;
 
 use asn::mcp::SpecNativeMcp;

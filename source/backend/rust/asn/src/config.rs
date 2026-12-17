@@ -72,9 +72,7 @@ impl ServiceTier {
             "on_demand" => Ok(Self::OnDemand),
             "flex" => Ok(Self::Flex),
             "performance" => Ok(Self::Performance),
-            _ => Err(invalid(
-                "[agent].service_tier debe ser auto, on_demand, flex o performance",
-            )),
+            _ => Err(invalid("[agent].service_tier debe ser auto, on_demand, flex o performance")),
         }
     }
 
@@ -136,14 +134,9 @@ fn read_toml(path: &Path) -> Result<Table, ConfigError> {
     if !path.is_file() {
         return Ok(Table::new());
     }
-    let text = std::fs::read_to_string(path).map_err(|e| ConfigError::Read {
-        path: path.to_path_buf(),
-        message: e.to_string(),
-    })?;
-    text.parse::<Table>().map_err(|e| ConfigError::Read {
-        path: path.to_path_buf(),
-        message: e.to_string(),
-    })
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| ConfigError::Read { path: path.to_path_buf(), message: e.to_string() })?;
+    text.parse::<Table>().map_err(|e| ConfigError::Read { path: path.to_path_buf(), message: e.to_string() })
 }
 
 fn table<'a>(raw: &'a Table, name: &str) -> Result<Option<&'a Table>, ConfigError> {
@@ -164,12 +157,7 @@ fn is_truthy(value: &Value) -> bool {
 }
 
 /// Texto opcional: la variable de entorno (si no está vacía) o el valor TOML.
-fn text_setting(
-    env: &Env,
-    variable: &str,
-    agent: &Table,
-    key: &str,
-) -> Result<Option<String>, ConfigError> {
+fn text_setting(env: &Env, variable: &str, agent: &Table, key: &str) -> Result<Option<String>, ConfigError> {
     if let Some(value) = env.get(variable) {
         return Ok(Some(value.to_string()));
     }
@@ -211,10 +199,7 @@ fn absolute(repo: &Path, path: PathBuf) -> PathBuf {
 
 /// Carga la configuración efectiva de `repo`.
 pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Config, ConfigError> {
-    let path = options
-        .config_path
-        .clone()
-        .unwrap_or_else(|| repo.join(".specnative").join("agent.toml"));
+    let path = options.config_path.clone().unwrap_or_else(|| repo.join(".specnative").join("agent.toml"));
     let global_raw = read_toml(&env.global_agent_config_file())?;
     let raw = read_toml(&path)?;
 
@@ -228,19 +213,15 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
     let secrets = table(&raw, "secrets")?.cloned().unwrap_or_default();
 
     let mcp_configurable = find_local_mcp(repo).is_none();
-    let from_file = |key: &str| {
-        mcp_configurable
-            .then(|| mcp.get(key).and_then(Value::as_str).map(PathBuf::from))
-            .flatten()
-    };
+    let from_file =
+        |key: &str| mcp_configurable.then(|| mcp.get(key).and_then(Value::as_str).map(PathBuf::from)).flatten();
     let python = options.mcp_python.clone().or_else(|| from_file("python"));
     let script = options.mcp_script.clone().or_else(|| from_file("script"));
     let mcp_runtime = match (python, script) {
         (None, None) => None,
-        (Some(python), Some(script)) => Some(McpRuntime {
-            python: absolute(repo, python),
-            script: absolute(repo, script),
-        }),
+        (Some(python), Some(script)) => {
+            Some(McpRuntime { python: absolute(repo, python), script: absolute(repo, script) })
+        }
         _ => return Err(invalid("la configuración MCP debe incluir python y script juntos")),
     };
 
@@ -269,30 +250,13 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
             .unwrap_or_else(|| PathBuf::from(DEFAULT_GOPASS_FILE)),
     );
 
-    let reasoning_effort = non_empty(text_setting(
-        env,
-        "SPECNATIVE_AGENT_REASONING_EFFORT",
-        &agent,
-        "reasoning_effort",
-    )?);
-    let embedding_model = non_empty(text_setting(
-        env,
-        "SPECNATIVE_AGENT_EMBEDDING_MODEL",
-        &agent,
-        "embedding_model",
-    )?);
-    let embedding_api_base = non_empty(text_setting(
-        env,
-        "SPECNATIVE_AGENT_EMBEDDING_API_BASE",
-        &agent,
-        "embedding_api_base",
-    )?);
-    let embedding_api_key_env = non_empty(text_setting(
-        env,
-        "SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV",
-        &agent,
-        "embedding_api_key_env",
-    )?);
+    let reasoning_effort =
+        non_empty(text_setting(env, "SPECNATIVE_AGENT_REASONING_EFFORT", &agent, "reasoning_effort")?);
+    let embedding_model = non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_MODEL", &agent, "embedding_model")?);
+    let embedding_api_base =
+        non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_API_BASE", &agent, "embedding_api_base")?);
+    let embedding_api_key_env =
+        non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV", &agent, "embedding_api_key_env")?);
     let service_tier = non_empty(text_setting(env, "SPECNATIVE_AGENT_SERVICE_TIER", &agent, "service_tier")?)
         .map(|tier| ServiceTier::parse(&tier.to_lowercase()))
         .transpose()?;
@@ -317,11 +281,7 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
     let question_mode = match (&options.question_mode, env.get_raw("SPECNATIVE_AGENT_QUESTION_MODE")) {
         (Some(mode), _) if !mode.is_empty() => mode.clone(),
         (_, Some(mode)) if !mode.is_empty() => mode.to_string(),
-        _ => agent
-            .get("question_mode")
-            .and_then(Value::as_str)
-            .unwrap_or("single")
-            .to_string(),
+        _ => agent.get("question_mode").and_then(Value::as_str).unwrap_or("single").to_string(),
     };
     let history_text = match env.get_raw("SPECNATIVE_AGENT_HISTORY") {
         Some(value) => value.to_string(),
@@ -336,8 +296,9 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
     let history = matches!(history_text.to_lowercase().as_str(), "1" | "true" | "yes" | "on");
     let max_steps = match agent.get("max_steps") {
         None => 12,
-        Some(Value::Integer(steps)) if *steps > 0 => usize::try_from(*steps)
-            .map_err(|_| invalid("[agent].max_steps es demasiado grande"))?,
+        Some(Value::Integer(steps)) if *steps > 0 => {
+            usize::try_from(*steps).map_err(|_| invalid("[agent].max_steps es demasiado grande"))?
+        }
         Some(_) => return Err(invalid("[agent].max_steps debe ser un entero positivo")),
     };
 
@@ -420,12 +381,9 @@ mod tests {
     fn local_mcp_takes_precedence_over_legacy_config() {
         let tmp = tempfile::tempdir().unwrap();
         write(&tmp.path().join(".specnative/specnative_mcp.py"), "# local\n");
-        let config = load(
-            tmp.path(),
-            "[mcp]\npython = \"legacy/python\"\nscript = \"legacy/mcp.py\"\n",
-            &env(tmp.path()),
-        )
-        .unwrap();
+        let config =
+            load(tmp.path(), "[mcp]\npython = \"legacy/python\"\nscript = \"legacy/mcp.py\"\n", &env(tmp.path()))
+                .unwrap();
         assert!(config.mcp.is_none());
     }
 
@@ -480,7 +438,10 @@ mod tests {
         let off = load(tmp.path(), "[agent]\nenable_thinking = false\n", &env(tmp.path())).unwrap();
         assert_eq!(off.enable_thinking, Some(false));
         let from_env = env(tmp.path()).set("SPECNATIVE_AGENT_ENABLE_THINKING", "true");
-        assert_eq!(load(tmp.path(), "[agent]\nenable_thinking = false\n", &from_env).unwrap().enable_thinking, Some(true));
+        assert_eq!(
+            load(tmp.path(), "[agent]\nenable_thinking = false\n", &from_env).unwrap().enable_thinking,
+            Some(true)
+        );
         let error = load(tmp.path(), "[agent]\nenable_thinking = \"quizás\"\n", &env(tmp.path())).unwrap_err();
         assert!(error.to_string().contains("enable_thinking"));
     }
@@ -496,7 +457,10 @@ mod tests {
     fn project_overrides_global_but_empty_placeholders_do_not() {
         let tmp = tempfile::tempdir().unwrap();
         let env = env(tmp.path());
-        write(&env.global_agent_config_file(), "[agent]\nmodel = \"global-model\"\napi_base = \"https://global\"\nmax_steps = 5\n");
+        write(
+            &env.global_agent_config_file(),
+            "[agent]\nmodel = \"global-model\"\napi_base = \"https://global\"\nmax_steps = 5\n",
+        );
         let config = load(tmp.path(), "[agent]\nmodel = \"\"\napi_base = \"\"\nmax_steps = 7\n", &env).unwrap();
         assert_eq!(config.model, "global-model");
         assert_eq!(config.api_base.as_deref(), Some("https://global"));
@@ -508,9 +472,8 @@ mod tests {
     #[test]
     fn environment_model_and_endpoint_win() {
         let tmp = tempfile::tempdir().unwrap();
-        let env = env(tmp.path())
-            .set("SPECNATIVE_AGENT_MODEL", "env-model")
-            .set("SPECNATIVE_AGENT_API_BASE", "https://env");
+        let env =
+            env(tmp.path()).set("SPECNATIVE_AGENT_MODEL", "env-model").set("SPECNATIVE_AGENT_API_BASE", "https://env");
         let config = load(tmp.path(), "[agent]\nmodel = \"file-model\"\n", &env).unwrap();
         assert_eq!(config.model, "env-model");
         assert_eq!(config.api_base.as_deref(), Some("https://env"));
@@ -530,7 +493,8 @@ mod tests {
     fn invalid_backend_is_rejected_and_paths_are_resolved_in_the_repo() {
         let tmp = tempfile::tempdir().unwrap();
         assert!(load(tmp.path(), "[secrets]\nbackend = \"vault\"\n", &env(tmp.path())).is_err());
-        let config = load(tmp.path(), "[secrets]\nbackend = \"sops\"\nfile = \"s/secrets.yaml\"\n", &env(tmp.path())).unwrap();
+        let config =
+            load(tmp.path(), "[secrets]\nbackend = \"sops\"\nfile = \"s/secrets.yaml\"\n", &env(tmp.path())).unwrap();
         assert_eq!(config.secrets_backend, SecretsBackend::Sops);
         assert_eq!(config.secrets_file, tmp.path().join("s/secrets.yaml"));
         assert_eq!(config.gopass_file, tmp.path().join(DEFAULT_GOPASS_FILE));

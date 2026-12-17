@@ -207,7 +207,11 @@ pub(crate) fn client() -> Result<reqwest::Client, ProviderCheckError> {
 }
 
 /// Estado y cuerpo; los errores de transporte se limpian de cualquier rastro del token.
-pub(crate) async fn send(request: reqwest::RequestBuilder, token: &str, context: &str) -> Result<(u16, String), ProviderCheckError> {
+pub(crate) async fn send(
+    request: reqwest::RequestBuilder,
+    token: &str,
+    context: &str,
+) -> Result<(u16, String), ProviderCheckError> {
     let response = request
         .send()
         .await
@@ -310,17 +314,17 @@ pub async fn list_provider_models(credentials: &ResolvedCredentials) -> Result<P
         return fail("Falta el nombre del modelo configurado; revisa `asn --auth`.");
     }
     let url = models_url(credentials.api_base.as_deref())?;
-    let builder = client()?
-        .get(url.clone())
-        .bearer_auth(&token)
-        .header(reqwest::header::CONTENT_TYPE, "application/json");
+    let builder =
+        client()?.get(url.clone()).bearer_auth(&token).header(reqwest::header::CONTENT_TYPE, "application/json");
     let (status, text) = send(builder, &token, "Falló la consulta del catálogo").await?;
     if !(200..300).contains(&status) {
         return Err(http_error(status, &text, &token));
     }
     let payload: Option<Value> = serde_json::from_str(&text).ok();
     let Some(data) = payload.as_ref().and_then(|p| p.get("data")).and_then(Value::as_array) else {
-        return fail(format!("El proveedor respondió HTTP {status}, pero el catálogo no contiene una lista `data` válida."));
+        return fail(format!(
+            "El proveedor respondió HTTP {status}, pero el catálogo no contiene una lista `data` válida."
+        ));
     };
     let model_ids: Vec<String> = data
         .iter()
@@ -353,7 +357,10 @@ mod tests {
         assert_eq!(url(None), "https://api.openai.com/v1/chat/completions");
         assert_eq!(url(Some("https://x.example/v1/")), "https://x.example/v1/chat/completions");
         assert_eq!(url(Some("https://x.example/v1/chat/completions")), "https://x.example/v1/chat/completions");
-        assert_eq!(models_url(Some("https://x.example/v1/chat/completions")).unwrap().as_str(), "https://x.example/v1/models");
+        assert_eq!(
+            models_url(Some("https://x.example/v1/chat/completions")).unwrap().as_str(),
+            "https://x.example/v1/models"
+        );
         assert_eq!(models_url(Some("https://x.example/v1/models")).unwrap().as_str(), "https://x.example/v1/models");
         assert!(chat_completions_url(Some("ftp://x.example")).is_err());
         assert!(chat_completions_url(Some("no es url")).is_err());

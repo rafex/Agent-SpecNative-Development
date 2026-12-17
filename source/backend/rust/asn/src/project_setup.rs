@@ -69,15 +69,17 @@ fn parse_json(path: &Path, text: &str, default: Value) -> Result<Value, SetupErr
     serde_json::from_str(text).map_err(|e| SetupError::Invalid(format!("{}: JSON inválido ({e})", path.display())))
 }
 
-fn object_entry<'a>(path: &Path, parent: &'a mut Map<String, Value>, key: &str) -> Result<&'a mut Map<String, Value>, SetupError> {
+fn object_entry<'a>(
+    path: &Path,
+    parent: &'a mut Map<String, Value>,
+    key: &str,
+) -> Result<&'a mut Map<String, Value>, SetupError> {
     let entry = parent.entry(key).or_insert_with(|| json!({}));
     entry.as_object_mut().ok_or_else(|| SetupError::Invalid(format!("{}: {key} debe ser un objeto", path.display())))
 }
 
 fn pretty(value: &Value) -> Result<String, SetupError> {
-    serde_json::to_string_pretty(value)
-        .map(|text| text + "\n")
-        .map_err(|e| SetupError::Invalid(e.to_string()))
+    serde_json::to_string_pretty(value).map(|text| text + "\n").map_err(|e| SetupError::Invalid(e.to_string()))
 }
 
 fn conflict<T>(path: &Path, name: &str) -> Result<T, SetupError> {
@@ -86,13 +88,17 @@ fn conflict<T>(path: &Path, name: &str) -> Result<T, SetupError> {
 
 fn merge_claude(path: &Path, text: &str) -> Result<String, SetupError> {
     let mut data = parse_json(path, text, json!({}))?;
-    let root = data.as_object_mut().ok_or_else(|| SetupError::Invalid(format!("{}: se esperaba un objeto", path.display())))?;
+    let root = data
+        .as_object_mut()
+        .ok_or_else(|| SetupError::Invalid(format!("{}: se esperaba un objeto", path.display())))?;
     let servers = object_entry(path, root, "mcpServers")?;
     for name in SERVERS {
         let expected = json!({"command": command_of(name), "args": args()});
         match servers.get(name) {
             Some(actual) => {
-                let same = actual.as_object().is_some_and(|o| o.get("command") == expected.get("command") && o.get("args") == expected.get("args"));
+                let same = actual.as_object().is_some_and(|o| {
+                    o.get("command") == expected.get("command") && o.get("args") == expected.get("args")
+                });
                 if !same {
                     return conflict(path, name);
                 }
@@ -107,7 +113,9 @@ fn merge_claude(path: &Path, text: &str) -> Result<String, SetupError> {
 
 fn merge_opencode(path: &Path, text: &str) -> Result<String, SetupError> {
     let mut data = parse_json(path, text, json!({"$schema": "https://opencode.ai/config.json"}))?;
-    let root = data.as_object_mut().ok_or_else(|| SetupError::Invalid(format!("{}: se esperaba un objeto", path.display())))?;
+    let root = data
+        .as_object_mut()
+        .ok_or_else(|| SetupError::Invalid(format!("{}: se esperaba un objeto", path.display())))?;
     let mcp = object_entry(path, root, "mcp")?;
     let servers = object_entry(path, mcp, "servers")?;
     for name in SERVERS {
@@ -154,9 +162,9 @@ fn merge_codex(path: &Path, text: &str) -> Result<String, SetupError> {
         let Some(actual) = configured.and_then(|c| c.get(name)) else { continue };
         let same = actual.as_table().is_some_and(|t| {
             t.get("command").and_then(toml::Value::as_str) == Some(command_of(name))
-                && t.get("args").and_then(toml::Value::as_array).is_some_and(|a| {
-                    a.len() == 2 && a[0].as_str() == Some("--repo") && a[1].as_str() == Some(".")
-                })
+                && t.get("args")
+                    .and_then(toml::Value::as_array)
+                    .is_some_and(|a| a.len() == 2 && a[0].as_str() == Some("--repo") && a[1].as_str() == Some("."))
                 && t.get("cwd").and_then(toml::Value::as_str).unwrap_or(".") == "."
         });
         if !same {
@@ -185,7 +193,12 @@ fn existing(path: &Path) -> Result<String, SetupError> {
     }
 }
 
-fn plan(updates: &mut BTreeMap<PathBuf, Vec<u8>>, path: PathBuf, content: &str, replace_existing: bool) -> Result<(), SetupError> {
+fn plan(
+    updates: &mut BTreeMap<PathBuf, Vec<u8>>,
+    path: PathBuf,
+    content: &str,
+    replace_existing: bool,
+) -> Result<(), SetupError> {
     let encoded = content.as_bytes();
     match fs::read(&path) {
         Ok(current) if current == encoded => {}
@@ -221,7 +234,8 @@ fn atomic_write(updates: &BTreeMap<PathBuf, Vec<u8>>) -> Result<(), SetupError> 
 
 /// Instala la integración y devuelve los archivos creados o actualizados, ordenados.
 pub fn setup_project(repo: &Path, clients: &BTreeSet<Client>) -> Result<Vec<PathBuf>, SetupError> {
-    let repo = repo.canonicalize().map_err(|_| SetupError::Invalid(format!("El proyecto no existe: {}", repo.display())))?;
+    let repo =
+        repo.canonicalize().map_err(|_| SetupError::Invalid(format!("El proyecto no existe: {}", repo.display())))?;
     if !repo.is_dir() {
         return invalid(format!("El proyecto no existe: {}", repo.display()));
     }
@@ -284,7 +298,8 @@ mod tests {
         assert_eq!(claude["mcpServers"]["specnative"]["command"], "asn-mcp");
         let codex: toml::Table = fs::read_to_string(tmp.path().join(".codex/config.toml")).unwrap().parse().unwrap();
         assert_eq!(codex["mcp_servers"]["asn-agent"]["default_tools_approval_mode"].as_str(), Some("writes"));
-        let opencode: Value = serde_json::from_str(&fs::read_to_string(tmp.path().join("opencode.json")).unwrap()).unwrap();
+        let opencode: Value =
+            serde_json::from_str(&fs::read_to_string(tmp.path().join("opencode.json")).unwrap()).unwrap();
         assert_eq!(opencode["$schema"], "https://opencode.ai/config.json");
         assert_eq!(opencode["mcp"]["servers"]["asn-agent"]["command"], json!(["asn-agent-mcp", "--repo", "."]));
     }
@@ -299,13 +314,17 @@ mod tests {
     #[test]
     fn existing_settings_and_key_order_are_preserved() {
         let tmp = tempfile::tempdir().unwrap();
-        fs::write(tmp.path().join(".mcp.json"), r#"{"zeta": 1, "mcpServers": {"otro": {"command": "x"}}, "alfa": 2}"#).unwrap();
+        fs::write(tmp.path().join(".mcp.json"), r#"{"zeta": 1, "mcpServers": {"otro": {"command": "x"}}, "alfa": 2}"#)
+            .unwrap();
         fs::create_dir_all(tmp.path().join(".codex")).unwrap();
         fs::write(tmp.path().join(".codex/config.toml"), "model = \"gpt\"\n").unwrap();
         setup_project(tmp.path(), &all()).unwrap();
 
         let text = fs::read_to_string(tmp.path().join(".mcp.json")).unwrap();
-        assert!(text.find("zeta").unwrap() < text.find("mcpServers").unwrap() && text.find("mcpServers").unwrap() < text.find("alfa").unwrap());
+        assert!(
+            text.find("zeta").unwrap() < text.find("mcpServers").unwrap()
+                && text.find("mcpServers").unwrap() < text.find("alfa").unwrap()
+        );
         assert!(text.contains("\"otro\""));
         let codex = fs::read_to_string(tmp.path().join(".codex/config.toml")).unwrap();
         assert!(codex.starts_with("model = \"gpt\"\n\n[mcp_servers.asn-agent]"), "{codex}");
@@ -314,7 +333,8 @@ mod tests {
     #[test]
     fn a_conflicting_server_aborts_without_writing_anything() {
         let tmp = tempfile::tempdir().unwrap();
-        fs::write(tmp.path().join(".mcp.json"), r#"{"mcpServers": {"asn-agent": {"command": "otro", "args": []}}}"#).unwrap();
+        fs::write(tmp.path().join(".mcp.json"), r#"{"mcpServers": {"asn-agent": {"command": "otro", "args": []}}}"#)
+            .unwrap();
         let error = setup_project(tmp.path(), &all()).unwrap_err().to_string();
         assert!(error.contains("el servidor asn-agent ya existe con otra configuración"), "{error}");
         assert!(!tmp.path().join(".claude").exists() && !tmp.path().join("opencode.json").exists());
@@ -337,6 +357,11 @@ mod tests {
         assert!(setup_project(&tmp.path().join("no-existe"), &all()).unwrap_err().to_string().contains("no existe"));
         assert!(setup_project(tmp.path(), &BTreeSet::new()).is_err());
         fs::write(tmp.path().join(".mcp.json"), "{no es json").unwrap();
-        assert!(setup_project(tmp.path(), &[Client::Claude].into_iter().collect()).unwrap_err().to_string().contains("JSON inválido"));
+        assert!(
+            setup_project(tmp.path(), &[Client::Claude].into_iter().collect())
+                .unwrap_err()
+                .to_string()
+                .contains("JSON inválido")
+        );
     }
 }

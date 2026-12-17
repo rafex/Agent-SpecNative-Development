@@ -66,10 +66,7 @@ impl Schema {
         }
         found.sort_by_key(|(number, _)| *number);
         if found.iter().enumerate().any(|(position, (number, _))| *number as usize != position + 1) {
-            return migration_error(format!(
-                "Las migraciones de {} deben numerarse 0001, 0002… sin huecos",
-                self.name
-            ));
+            return migration_error(format!("Las migraciones de {} deben numerarse 0001, 0002… sin huecos", self.name));
         }
         Ok(found)
     }
@@ -80,8 +77,8 @@ pub fn user_version(connection: &Connection) -> Result<u32, DatabaseError> {
 }
 
 fn user_tables(connection: &Connection) -> Result<Vec<String>, DatabaseError> {
-    let mut statement =
-        connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
+    let mut statement = connection
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
     let names = statement.query_map([], |row| row.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
     Ok(names)
 }
@@ -169,7 +166,9 @@ pub fn migrate(connection: &Connection, schema: &Schema) -> Result<u32, Database
         if number <= current {
             continue;
         }
-        if let Err(error) = connection.execute_batch(&format!("BEGIN;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;")) {
+        if let Err(error) =
+            connection.execute_batch(&format!("BEGIN;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;"))
+        {
             if !connection.is_autocommit() {
                 let _ = connection.execute_batch("ROLLBACK");
             }
@@ -180,12 +179,7 @@ pub fn migrate(connection: &Connection, schema: &Schema) -> Result<u32, Database
 }
 
 fn migration_file_name(schema: &Schema, number: u32) -> &'static str {
-    schema
-        .files
-        .iter()
-        .map(|(name, _)| *name)
-        .find(|name| migration_number(name) == Some(number))
-        .unwrap_or("?")
+    schema.files.iter().map(|(name, _)| *name).find(|name| migration_number(name) == Some(number)).unwrap_or("?")
 }
 
 /// `<repo>/.specnative/agent/<name>.sqlite3`.
@@ -243,9 +237,7 @@ pub fn describe_schema(schema: &Schema) -> Result<String, DatabaseError> {
              WHERE type IN ('table', 'view', 'index') AND name NOT LIKE 'sqlite_%' \
              ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'view' THEN 1 ELSE 2 END, name",
         )?;
-        statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-            .collect::<Result<Vec<_>, _>>()?
+        statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect::<Result<Vec<_>, _>>()?
     };
 
     for (kind, name, table) in objects {
@@ -278,9 +270,8 @@ pub fn describe_schema(schema: &Schema) -> Result<String, DatabaseError> {
             for (index, unique, origin) in indexes {
                 if unique && origin == "u" {
                     let mut statement = connection.prepare(&format!("PRAGMA index_info(\"{index}\")"))?;
-                    let columns = statement
-                        .query_map([], |row| row.get::<_, String>(2))?
-                        .collect::<Result<Vec<_>, _>>()?;
+                    let columns =
+                        statement.query_map([], |row| row.get::<_, String>(2))?.collect::<Result<Vec<_>, _>>()?;
                     lines.push(format!("  UNIQUE ({})", columns.join(", ")));
                 }
             }
@@ -305,7 +296,9 @@ mod tests {
     fn migration_names_follow_the_contract() {
         assert_eq!(migration_number("0001_memory.sql"), Some(1));
         assert_eq!(migration_number("0012_a_b9.sql"), Some(12));
-        for bad in ["001_memory.sql", "0001-memory.sql", "0001_Memory.sql", "0001_.sql", "0001_memory.txt", "x001_a.sql"] {
+        for bad in
+            ["001_memory.sql", "0001-memory.sql", "0001_Memory.sql", "0001_.sql", "0001_memory.txt", "x001_a.sql"]
+        {
             assert_eq!(migration_number(bad), None, "{bad}");
         }
     }
@@ -374,10 +367,9 @@ mod tests {
 
     /// El bloque del contrato entre las marcas `schema:<base>:begin/end`.
     fn published(base: &str) -> String {
-        let doc = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../docs/sqlite-contract.md"),
-        )
-        .unwrap();
+        let doc =
+            std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../docs/sqlite-contract.md"))
+                .unwrap();
         let begin = doc.find(&format!("<!-- schema:{base}:begin -->")).unwrap();
         let end = doc.find(&format!("<!-- schema:{base}:end -->")).unwrap();
         let block = &doc[begin..end];

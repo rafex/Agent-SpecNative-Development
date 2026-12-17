@@ -1,6 +1,8 @@
 //! El diagnóstico del proveedor y el cliente de Rig contra un servidor HTTP falso local.
 //! Comprueba lo que viaja por el cable: ruta, cabeceras, cuerpo y que el token no se filtre.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 use std::sync::{Arc, Mutex};
 
 mod support;
@@ -58,7 +60,8 @@ async fn http_errors_are_reported_without_leaking_the_token() {
 
 #[tokio::test]
 async fn a_reply_without_the_expected_tool_call_explains_what_it_carried() {
-    let reply = json!({"choices": [{"finish_reason": "length", "message": {"role": "assistant", "content": ""}}]}).to_string();
+    let reply =
+        json!({"choices": [{"finish_reason": "length", "message": {"role": "assistant", "content": ""}}]}).to_string();
     let (base, _) = serve(vec![(200, reply)]).await;
     let error = check_provider(&credentials(&base), None, None, None).await.unwrap_err().to_string();
     assert!(error.contains("no emitió exactamente una llamada a herramienta"), "{error}");
@@ -138,11 +141,15 @@ fn limited(wait: &str) -> (u16, String) {
 }
 
 fn ok_reply(text: &str) -> (u16, String) {
-    (200, json!({
-        "id": "x", "object": "chat.completion", "created": 0, "model": "gpt-x",
-        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}],
-        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
-    }).to_string())
+    (
+        200,
+        json!({
+            "id": "x", "object": "chat.completion", "created": 0, "model": "gpt-x",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+        })
+        .to_string(),
+    )
 }
 
 fn rate_limit_agent(base: &str, notices: &Arc<Mutex<Vec<String>>>) -> SpecNativeAgent {
@@ -284,7 +291,13 @@ async fn a_tool_call_groq_could_not_parse_is_retried_without_waiting() {
     assert_eq!(turn.answer, "listo");
     assert_eq!(log.lock().unwrap().len(), 2);
     let told = notices.lock().unwrap().clone();
-    assert_eq!(told, vec!["El proveedor no pudo interpretar la llamada de herramienta del modelo; reintento (intento 2 de 3).".to_string()]);
+    assert_eq!(
+        told,
+        vec![
+            "El proveedor no pudo interpretar la llamada de herramienta del modelo; reintento (intento 2 de 3)."
+                .to_string()
+        ]
+    );
 }
 
 #[tokio::test]

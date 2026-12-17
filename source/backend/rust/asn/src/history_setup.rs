@@ -22,16 +22,15 @@ pub fn embedding_endpoint(
 ) -> (Option<String>, Option<String>) {
     let override_var = config.embedding_api_key_env.as_deref().filter(|name| !name.is_empty());
     let mut key = override_var.and_then(|name| env.get(name)).map(str::to_owned);
-    let needs_chat = (override_var.is_none() && key.is_none())
-        || (config.embedding_api_base.is_none() && config.api_base.is_none());
+    let needs_chat =
+        (override_var.is_none() && key.is_none()) || (config.embedding_api_base.is_none() && config.api_base.is_none());
     let resolved = if needs_chat { chat() } else { None };
     if override_var.is_none() {
         key = resolved.as_ref().and_then(|credentials| credentials.api_key.clone());
     }
-    let base = config
-        .embedding_api_base
-        .clone()
-        .or_else(|| resolved.as_ref().map_or_else(|| config.api_base.clone(), |credentials| credentials.api_base.clone()));
+    let base = config.embedding_api_base.clone().or_else(|| {
+        resolved.as_ref().map_or_else(|| config.api_base.clone(), |credentials| credentials.api_base.clone())
+    });
     (key, base)
 }
 
@@ -60,12 +59,15 @@ pub fn history_for(
         }
     };
     let Some(model) = config.embedding_model.as_deref().filter(|model| !model.is_empty()) else {
-        store.disable_vectors("Búsqueda vectorial desactivada; configura [agent].embedding_model o SPECNATIVE_AGENT_EMBEDDING_MODEL.");
+        store.disable_vectors(
+            "Búsqueda vectorial desactivada; configura [agent].embedding_model o SPECNATIVE_AGENT_EMBEDDING_MODEL.",
+        );
         return (Arc::new(store), None);
     };
     let (key, base) = embedding_endpoint(env, config, || Some(credentials.clone()));
     match key.filter(|key| !key.is_empty()) {
-        None => store.disable_vectors("No se pudo configurar embeddings (SecretResolutionError); el historial sigue activo."),
+        None => store
+            .disable_vectors("No se pudo configurar embeddings (SecretResolutionError); el historial sigue activo."),
         Some(key) if store.embedding_profile_was_tested(model, base.as_deref()) => {
             let embedder = HttpEmbedder::new(key, model, base).with_call_history(store.clone());
             store.configure_embeddings(Arc::new(embedder));

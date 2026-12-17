@@ -54,7 +54,8 @@ pub fn fts_query(text: &str) -> Option<String> {
         .collect::<Vec<_>>();
     let mut seen = HashSet::new();
     let phrases = phrases.into_iter().filter(|phrase| seen.insert(phrase.clone()));
-    let terms: Vec<String> = words.iter().map(|w| format!("\"{w}\"")).chain(phrases.map(|p| format!("\"{p}\""))).collect();
+    let terms: Vec<String> =
+        words.iter().map(|w| format!("\"{w}\"")).chain(phrases.map(|p| format!("\"{p}\""))).collect();
     Some(terms.join(" OR "))
 }
 
@@ -65,7 +66,8 @@ pub fn search(repo: &Path, query: &str, limit: usize) -> Result<Vec<Hit>, IndexN
     }
     let Some(match_expression) = fts_query(query) else { return Ok(Vec::new()) };
     let not_searchable = || IndexNotReady("el índice no tiene búsqueda: ejecuta `asn index build`".into());
-    let connection = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| not_searchable())?;
+    let connection =
+        Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| not_searchable())?;
     let mut statement = connection
         .prepare(&format!(
             "SELECT c.doc_path, c.heading, snippet(chunks_fts, 1, '«', '»', '…', 24), \
@@ -97,7 +99,10 @@ mod tests {
 
     #[test]
     fn free_text_becomes_a_safe_or_query_with_identifiers_as_phrases() {
-        assert_eq!(fts_query("¿qué es TASK-BASE-0003?").as_deref(), Some("\"qué\" OR \"es\" OR \"TASK\" OR \"BASE\" OR \"0003\" OR \"TASK BASE 0003\""));
+        assert_eq!(
+            fts_query("¿qué es TASK-BASE-0003?").as_deref(),
+            Some("\"qué\" OR \"es\" OR \"TASK\" OR \"BASE\" OR \"0003\" OR \"TASK BASE 0003\"")
+        );
         assert_eq!(fts_query("a a b").as_deref(), Some("\"a\" OR \"b\""));
         assert_eq!(fts_query("¿?! --"), None);
         assert_eq!(fts_query("\"OR\" NEAR(x)").as_deref(), Some("\"OR\" OR \"NEAR\" OR \"x\""));

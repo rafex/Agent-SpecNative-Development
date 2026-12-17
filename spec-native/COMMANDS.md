@@ -41,8 +41,34 @@ make man TARGET=rust-build
 # Las mismas tareas están en Just: just rust-test, just rust-run --repo .
 ```
 
-El crate vive en `source/backend/rust/asn/`. El piloto Python sigue siendo la
-referencia hasta alcanzar paridad.
+El crate vive en `source/backend/rust/asn/`. `cargo install --path
+source/backend/rust/asn --locked` instala cuatro ejecutables en `~/.cargo/bin`:
+
+| Ejecutable | Qué hace |
+|---|---|
+| `asn` | CLI interactiva del agente (valida el repositorio antes de conversar) |
+| `specnative-agent` | Nombre anterior de `asn`; el preflight sólo con `--preflight` |
+| `asn-mcp` | Lanza el MCP de SpecNative del proyecto o el global del usuario |
+| `asn-agent-mcp` | El agente como servidor MCP por stdio (seis herramientas `agent_session_*`) |
+
+Si el piloto Python también está instalado (`~/.local/bin`), sus ejecutables
+tapan a los de Rust en el `PATH`: renómbralos (por ejemplo, `asn-py`).
+
+El MCP de SpecNative se busca en este orden: `--mcp-python`/`--mcp-script`,
+`.specnative/specnative_mcp.py` del proyecto y el global de
+`install.py --global` (`~/.local/share/specnative/`).
+
+## CI en contenedor (regla 06)
+
+```bash
+make image                                   # imagen asn-ci:local desde Containerfile.ci
+make ci                                      # formato, clippy y rust-check en el contenedor
+make ci CI_GOALS="rust-check"               # sólo las pruebas
+# Las mismas tareas están en Just: just image, just ci
+```
+
+Podman es el runtime preferido; Docker se usa con un aviso. El workflow
+`.github/workflows/ci.yml` sólo invoca `make ci`.
 
 ## Tests
 

@@ -153,9 +153,7 @@ impl<T: Terminal> Controller<T> {
 
     fn existing_initiatives(&self) -> Vec<String> {
         let mut names = BTreeSet::new();
-        for (directory, artifact) in
-            [("spec-native/specs", "SPEC.md"), ("spec-native/tasks", "TASKS.md")]
-        {
+        for (directory, artifact) in [("spec-native/specs", "SPEC.md"), ("spec-native/tasks", "TASKS.md")] {
             let Ok(entries) = fs::read_dir(self.config.repo.join(directory)) else { continue };
             for entry in entries.flatten() {
                 if entry.path().is_dir() && entry.path().join(artifact).is_file() {
@@ -175,12 +173,7 @@ impl<T: Terminal> Controller<T> {
         } else {
             self.say(&format!("Iniciativas disponibles: {}", initiatives.join(", ")));
         }
-        let value = self
-            .term
-            .read_line("Iniciativa (slug nuevo o existente): ")
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
+        let value = self.term.read_line("Iniciativa (slug nuevo o existente): ").unwrap_or_default().trim().to_owned();
         if value.is_empty() {
             return Err(ControllerError::InitiativeRequired);
         }
@@ -215,7 +208,9 @@ impl<T: Terminal> Controller<T> {
         self.say(&validation);
         let passed = validation_passed(&validation);
         if !passed {
-            self.record(Failure::new("preflight", &std::io::Error::other(validation.clone())).model(&self.config.model));
+            self.record(
+                Failure::new("preflight", &std::io::Error::other(validation.clone())).model(&self.config.model),
+            );
         }
         Ok(passed)
     }
@@ -236,9 +231,16 @@ impl<T: Terminal> Controller<T> {
             Some(name) => name.to_owned(),
             None => self.choose_initiative()?,
         };
-        let session =
-            AgentSession::from_mcp(self.config.clone(), &initiative, mcp, build_model()?, self.history.clone(), None, false)
-                .await?;
+        let session = AgentSession::from_mcp(
+            self.config.clone(),
+            &initiative,
+            mcp,
+            build_model()?,
+            self.history.clone(),
+            None,
+            false,
+        )
+        .await?;
         let model_id = session.model_id().to_owned();
         self.say(&format!("Modelo activo: {}", if model_id.is_empty() { "desconocido" } else { &model_id }));
         if let Some(path) = session.eval_log_path() {
@@ -313,13 +315,17 @@ para descartarla.",
                             self.say("Se conserva el mensaje fallido. Usa /retry o /skip.");
                         } else {
                             failed_message = Some(replacement.to_owned());
-                            self.say("Mensaje pendiente actualizado. Usa /retry para enviarlo o /skip para descartarlo.");
+                            self.say(
+                                "Mensaje pendiente actualizado. Usa /retry para enviarlo o /skip para descartarlo.",
+                            );
                         }
                         continue;
                     }
                     "/retry" => message = failed,
                     _ => {
-                        self.say("Hay un turno fallido pendiente. Usa /retry, /edit o /skip antes de escribir otro mensaje.");
+                        self.say(
+                            "Hay un turno fallido pendiente. Usa /retry, /edit o /skip antes de escribir otro mensaje.",
+                        );
                         continue;
                     }
                 }
@@ -346,7 +352,10 @@ para descartarla.",
                 self.say(&format!("\n[{}/{}] {}", proposal.document.as_str(), proposal.section, proposal.rationale));
                 self.say(&proposal.content.chars().take(PROPOSAL_PREVIEW_CHARS).collect::<String>());
                 if proposal.content.chars().count() > PROPOSAL_PREVIEW_CHARS {
-                    self.say(&format!("[… vista previa: se muestran {PROPOSAL_PREVIEW_CHARS} de {} caracteres …]", proposal.content.chars().count()));
+                    self.say(&format!(
+                        "[… vista previa: se muestran {PROPOSAL_PREVIEW_CHARS} de {} caracteres …]",
+                        proposal.content.chars().count()
+                    ));
                 }
                 for warning in proposal.replacement_warnings(&self.config.repo) {
                     self.say(&format!("⚠ {warning}"));

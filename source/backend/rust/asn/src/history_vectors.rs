@@ -122,7 +122,8 @@ impl HistoryStore {
     pub fn wait_for_reindex(&self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         loop {
-            let finished = self.shared.worker.lock().map_or(true, |worker| worker.as_ref().is_none_or(|w| w.handle.is_finished()));
+            let finished =
+                self.shared.worker.lock().map_or(true, |worker| worker.as_ref().is_none_or(|w| w.handle.is_finished()));
             if finished {
                 return true;
             }
@@ -232,13 +233,22 @@ impl HistoryStore {
                     }
                 }
                 let sql = if exists {
-                    format!("SELECT id,initiative,user_message,assistant_message FROM turns WHERE id NOT IN (SELECT rowid FROM {table}) ORDER BY id LIMIT {BATCH}")
+                    format!(
+                        "SELECT id,initiative,user_message,assistant_message FROM turns WHERE id NOT IN (SELECT rowid FROM {table}) ORDER BY id LIMIT {BATCH}"
+                    )
                 } else {
                     format!("SELECT id,initiative,user_message,assistant_message FROM turns ORDER BY id LIMIT {BATCH}")
                 };
                 let rows = connection
                     .prepare(&sql)?
-                    .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?)))?
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, i64>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, String>(2)?,
+                            row.get::<_, String>(3)?,
+                        ))
+                    })?
                     .collect::<Result<Vec<_>, _>>()?;
                 if rows.is_empty() {
                     set_metadata(&connection, "vector_active_fingerprint", fingerprint)?;
@@ -297,7 +307,13 @@ impl HistoryStore {
         }
     }
 
-    fn try_recall(&self, embedder: &dyn Embedder, query: &str, initiative: &str, limit: usize) -> Result<Vec<Memory>, VectorFailure> {
+    fn try_recall(
+        &self,
+        embedder: &dyn Embedder,
+        query: &str,
+        initiative: &str,
+        limit: usize,
+    ) -> Result<Vec<Memory>, VectorFailure> {
         let fingerprint = fingerprint_of(embedder);
         let connection = self.connect()?;
         let ready = metadata(&connection, &format!("vector_state_{fingerprint}"))? == Some("ready".into());
@@ -313,16 +329,24 @@ impl HistoryStore {
             return Ok(Vec::new());
         }
         let marks = vec!["?"; nearest.len()].join(",");
-        let mut statement = connection
-            .prepare(&format!("SELECT id,initiative,user_message,assistant_message FROM turns WHERE id IN ({marks})"))?;
+        let mut statement = connection.prepare(&format!(
+            "SELECT id,initiative,user_message,assistant_message FROM turns WHERE id IN ({marks})"
+        ))?;
         let mut turns = statement
             .query_map(rusqlite::params_from_iter(nearest.iter().map(|(id, _)| *id)), |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?))
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
         let distance = |id: i64| nearest.iter().find(|(known, _)| *known == id).map_or(f64::MAX, |(_, d)| *d);
         turns.sort_by(|a, b| {
-            (a.1 != initiative, distance(a.0)).partial_cmp(&(b.1 != initiative, distance(b.0))).unwrap_or(std::cmp::Ordering::Equal)
+            (a.1 != initiative, distance(a.0))
+                .partial_cmp(&(b.1 != initiative, distance(b.0)))
+                .unwrap_or(std::cmp::Ordering::Equal)
         });
         Ok(turns
             .into_iter()

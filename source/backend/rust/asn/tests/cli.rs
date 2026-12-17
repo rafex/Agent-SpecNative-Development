@@ -1,5 +1,7 @@
 //! La CLI: validación de argumentos, comandos administrativos y diagnósticos contra un proveedor local.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 mod support;
 
 use std::path::PathBuf;
@@ -104,7 +106,12 @@ async fn setup_installs_the_integrations_and_is_idempotent() {
     let repo = h.repo.path().to_str().unwrap();
     let (code, out) = run_cli(&h, &["setup", "--repo", repo, "--clients", "claude"]).await;
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("para: claude.") && out.contains("- .mcp.json") && out.contains("- .claude/skills/specnative-agent/SKILL.md"), "{out}");
+    assert!(
+        out.contains("para: claude.")
+            && out.contains("- .mcp.json")
+            && out.contains("- .claude/skills/specnative-agent/SKILL.md"),
+        "{out}"
+    );
 
     let (code, out) = run_cli(&h, &["setup", "--repo", repo, "--clients", "claude"]).await;
     assert_eq!(code, 0);
@@ -147,7 +154,12 @@ async fn history_commands_list_export_and_clear_the_local_memory() {
         .record_call(&CallRecord { elapsed_ms: 311.4, success: true, cached_tokens: Some(9), ..CallRecord::chat("m1") })
         .unwrap();
     store
-        .record_call(&CallRecord { elapsed_ms: 5.0, success: false, error_type: Some("Timeout".into()), ..CallRecord::chat("m2") })
+        .record_call(&CallRecord {
+            elapsed_ms: 5.0,
+            success: false,
+            error_type: Some("Timeout".into()),
+            ..CallRecord::chat("m2")
+        })
         .unwrap();
     let (code, out) = run_cli(&h, &["history", "list", "--repo", repo]).await;
     assert_eq!(code, 0);
@@ -200,7 +212,10 @@ async fn test_embeddings_requires_a_model_and_a_credential() {
     let h = harness(&[("SPECNATIVE_AGENT_API_BASE", "http://127.0.0.1:9/v1")]);
     let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
     assert_eq!(code, 2);
-    assert!(out.contains("Falló la validación de embeddings: Falta la credencial del endpoint de embeddings."), "{out}");
+    assert!(
+        out.contains("Falló la validación de embeddings: Falta la credencial del endpoint de embeddings."),
+        "{out}"
+    );
     let h = harness(&[("OPENAI_API_KEY", "k-123456789"), ("SPECNATIVE_AGENT_API_BASE", "http://127.0.0.1:9/v1")]);
     let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
     assert_eq!(code, 2);
@@ -225,7 +240,11 @@ async fn test_embeddings_validates_the_endpoint_and_marks_the_profile_as_tested(
 
     let request = log.lock().unwrap()[0].clone();
     assert!(request.request_line.starts_with("POST /v1/embeddings"), "{}", request.request_line);
-    assert!(request.headers.to_lowercase().contains("authorization: bearer tok-emb-secret-123456"), "{}", request.headers);
+    assert!(
+        request.headers.to_lowercase().contains("authorization: bearer tok-emb-secret-123456"),
+        "{}",
+        request.headers
+    );
     let body: serde_json::Value = serde_json::from_str(&request.body).unwrap();
     assert_eq!(body["model"], "embed-x");
 
@@ -283,7 +302,10 @@ async fn test_flag_shows_the_masked_request_and_validates_the_provider() {
     let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test"]).await;
 
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("Petición de diagnóstico:") && out.contains("Proveedor validado: modelo `gpt-x`, HTTP 200"), "{out}");
+    assert!(
+        out.contains("Petición de diagnóstico:") && out.contains("Proveedor validado: modelo `gpt-x`, HTTP 200"),
+        "{out}"
+    );
     assert!(!out.contains("CLI-SECRET"), "el token no debe salir por pantalla: {out}");
     assert!(log.lock().unwrap()[0].headers.contains("authorization: bearer tok-cli-secret-123456"));
 }
@@ -307,7 +329,12 @@ async fn models_lists_the_catalog_and_fails_when_the_model_is_missing() {
     let h = harness_for(&base);
     let (code, out) = run_cli(&h, &["--secrets-backend", "none", "models"]).await;
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("Modelo configurado: gpt-x (disponible)") && out.contains("Modelos disponibles (2):") && out.contains("- otro"), "{out}");
+    assert!(
+        out.contains("Modelo configurado: gpt-x (disponible)")
+            && out.contains("Modelos disponibles (2):")
+            && out.contains("- otro"),
+        "{out}"
+    );
 
     let (base, _) = serve(vec![(200, json!({"data": [{"id": "otro"}]}).to_string())]).await;
     let h = harness_for(&base);
@@ -315,4 +342,3 @@ async fn models_lists_the_catalog_and_fails_when_the_model_is_missing() {
     assert_eq!(code, 2);
     assert!(out.contains("no aparece en el catálogo"), "{out}");
 }
-

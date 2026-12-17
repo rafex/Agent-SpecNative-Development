@@ -13,22 +13,14 @@ pub struct Env {
 impl Env {
     /// Entorno real del proceso.
     pub fn from_process() -> Self {
-        let home = std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        Self {
-            vars: std::env::vars().collect(),
-            home,
-        }
+        let home =
+            std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
+        Self { vars: std::env::vars().collect(), home }
     }
 
     /// Entorno vacío con un `home` dado (pruebas).
     pub fn with_home(home: impl Into<PathBuf>) -> Self {
-        Self {
-            vars: BTreeMap::new(),
-            home: home.into(),
-        }
+        Self { vars: BTreeMap::new(), home: home.into() }
     }
 
     pub fn set(mut self, name: &str, value: &str) -> Self {
@@ -56,9 +48,7 @@ impl Env {
     }
 
     fn config_home(&self) -> PathBuf {
-        self.get("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| self.home.join(".config"))
+        self.get("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| self.home.join(".config"))
     }
 
     /// Credenciales globales cifradas con SOPS.

@@ -14,4 +14,5 @@ LOG_FILE ?= /var/log/$(PROJECT_NAME)/log-make-$(shell date -u +%Y%m%dT%H%M%SZ).l
 
 include helpers/mk/pilot.mk
 include helpers/mk/rust.mk
+include helpers/mk/container.mk
 include helpers/mk/docs.mk

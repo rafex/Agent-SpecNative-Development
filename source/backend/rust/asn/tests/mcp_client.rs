@@ -1,5 +1,7 @@
 //! Cliente MCP contra un servidor falso en memoria: handshake real de rmcp, sin procesos.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 use std::sync::{Arc, Mutex};
 
 use asn::mcp::{Backend, Connector, SpecNativeMcp, WRITE_FLAG};
@@ -65,11 +67,7 @@ struct FakeConnector {
 
 impl FakeConnector {
     fn new(base: &[&'static str], with_write_flag: &[&'static str]) -> Self {
-        Self {
-            base: base.to_vec(),
-            with_write_flag: with_write_flag.to_vec(),
-            launches: Arc::default(),
-        }
+        Self { base: base.to_vec(), with_write_flag: with_write_flag.to_vec(), launches: Arc::default() }
     }
 
     fn launches(&self) -> Vec<Vec<String>> {
@@ -79,21 +77,12 @@ impl FakeConnector {
 
 impl Connector for FakeConnector {
     async fn connect(&self, extra: &[&str]) -> Result<McpConnection, McpError> {
-        self.launches
-            .lock()
-            .unwrap()
-            .push(extra.iter().map(ToString::to_string).collect());
-        let tools = if extra.contains(&WRITE_FLAG) {
-            self.with_write_flag.clone()
-        } else {
-            self.base.clone()
-        };
+        self.launches.lock().unwrap().push(extra.iter().map(ToString::to_string).collect());
+        let tools = if extra.contains(&WRITE_FLAG) { self.with_write_flag.clone() } else { self.base.clone() };
         let (client_end, server_end) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_fake(server_end, tools));
-        let running = client_config("asn-test", "0")
-            .serve(client_end)
-            .await
-            .map_err(|e| McpError::Transport(e.to_string()))?;
+        let running =
+            client_config("asn-test", "0").serve(client_end).await.map_err(|e| McpError::Transport(e.to_string()))?;
         Ok(McpConnection::new(running))
     }
 }
@@ -105,15 +94,9 @@ async fn approved_write_starts_a_write_enabled_server_only_when_the_main_one_lac
     let connector = FakeConnector::new(&["read_spec", "validate"], WRITE_TOOLS);
     let mcp = SpecNativeMcp::connect(connector.clone()).await.unwrap();
 
-    let calls = mcp
-        .approved(&["write_spec", "validate", "health_check"])
-        .await
-        .unwrap();
+    let calls = mcp.approved(&["write_spec", "validate", "health_check"]).await.unwrap();
     assert_eq!(calls.backend(), Backend::WriteEnabled);
-    assert_eq!(
-        calls.call("write_spec", json!({"initiative": "demo"})).await.unwrap(),
-        json!("write_spec ok")
-    );
+    assert_eq!(calls.call("write_spec", json!({"initiative": "demo"})).await.unwrap(), json!("write_spec ok"));
     assert_eq!(calls.call("validate", json!({})).await.unwrap(), json!("validate ok"));
     assert!(matches!(
         calls.call("write_tasks", json!({})).await,
@@ -138,10 +121,7 @@ async fn the_approval_server_is_started_once_and_reused() {
 async fn project_mcp_is_used_when_it_has_all_approved_tools() {
     let connector = FakeConnector::new(&["write_spec", "validate", "health_check"], &[]);
     let mcp = SpecNativeMcp::connect(connector.clone()).await.unwrap();
-    let calls = mcp
-        .approved(&["write_spec", "validate", "health_check"])
-        .await
-        .unwrap();
+    let calls = mcp.approved(&["write_spec", "validate", "health_check"]).await.unwrap();
     assert_eq!(calls.backend(), Backend::Project);
     assert_eq!(calls.call("write_spec", json!({})).await.unwrap(), json!("write_spec ok"));
     assert_eq!(connector.launches().len(), 1);
@@ -151,13 +131,10 @@ async fn project_mcp_is_used_when_it_has_all_approved_tools() {
 #[tokio::test]
 async fn a_server_without_write_tools_gets_a_clear_error_and_no_write() {
     // Un framework antiguo arranca con la bandera, la ignora y no ofrece write_spec.
-    let connector = FakeConnector::new(&["read_spec", "validate", "health_check"], &["read_spec", "validate", "health_check"]);
+    let connector =
+        FakeConnector::new(&["read_spec", "validate", "health_check"], &["read_spec", "validate", "health_check"]);
     let mcp = SpecNativeMcp::connect(connector).await.unwrap();
-    let error = mcp
-        .approved(&["write_spec", "validate", "health_check"])
-        .await
-        .err()
-        .expect("debe fallar");
+    let error = mcp.approved(&["write_spec", "validate", "health_check"]).await.err().expect("debe fallar");
     let message = error.to_string();
     assert!(matches!(error, McpError::Capability(_)));
     assert!(message.contains("write_spec") && !message.contains("validate,"));
@@ -167,9 +144,7 @@ async fn a_server_without_write_tools_gets_a_clear_error_and_no_write() {
 
 #[tokio::test]
 async fn only_declared_write_operations_can_be_approved() {
-    let mcp = SpecNativeMcp::connect(FakeConnector::new(&["read_spec"], &[]))
-        .await
-        .unwrap();
+    let mcp = SpecNativeMcp::connect(FakeConnector::new(&["read_spec"], &[])).await.unwrap();
     let error = mcp.approved(&["delete_everything"]).await.err().expect("debe fallar");
     assert!(matches!(&error, McpError::NotAllowed(m) if m.contains("Unsupported")));
     mcp.close().await;
@@ -182,11 +157,7 @@ async fn the_model_never_sees_the_write_tools() {
         &[],
     );
     let mcp = SpecNativeMcp::connect(connector).await.unwrap();
-    let mut names: Vec<String> = mcp
-        .read_tools()
-        .iter()
-        .map(|tool| tool.definition().name.to_string())
-        .collect();
+    let mut names: Vec<String> = mcp.read_tools().iter().map(|tool| tool.definition().name.to_string()).collect();
     names.sort();
     assert_eq!(names, ["brief", "read_spec", "validate"]);
     mcp.close().await;
@@ -194,9 +165,7 @@ async fn the_model_never_sees_the_write_tools() {
 
 #[tokio::test]
 async fn port_calls_unwrap_structured_results_and_surface_tool_errors() {
-    let mcp = SpecNativeMcp::connect(FakeConnector::new(&["status", "boom"], &[]))
-        .await
-        .unwrap();
+    let mcp = SpecNativeMcp::connect(FakeConnector::new(&["status", "boom"], &[])).await.unwrap();
     assert_eq!(mcp.tool_names(), ["boom", "status"]);
     assert_eq!(mcp.call("status", json!({})).await.unwrap(), json!("estado ok"));
     assert!(matches!(

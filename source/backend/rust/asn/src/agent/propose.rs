@@ -12,10 +12,7 @@ pub struct ProposalCollector(Arc<Mutex<Vec<Proposal>>>);
 
 impl ProposalCollector {
     pub fn push(&self, proposal: Proposal) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(proposal);
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).push(proposal);
     }
 
     /// Vacía el colector y devuelve las propuestas acumuladas.
@@ -37,10 +34,7 @@ pub struct ProposeChangeTool {
 
 impl ProposeChangeTool {
     pub fn new(initiative: impl Into<String>, collector: ProposalCollector) -> Self {
-        Self {
-            initiative: initiative.into(),
-            collector,
-        }
+        Self { initiative: initiative.into(), collector }
     }
 }
 
@@ -65,7 +59,8 @@ impl Tool for ProposeChangeTool {
     type Error = ProposeChangeError;
 
     fn description(&self) -> String {
-        "Registra una propuesta completa de SPEC.md o TASKS.md para que el usuario la revise. Nunca escribe archivos.".into()
+        "Registra una propuesta completa de SPEC.md o TASKS.md para que el usuario la revise. Nunca escribe archivos."
+            .into()
     }
 
     fn parameters(&self) -> Value {
@@ -82,11 +77,7 @@ impl Tool for ProposeChangeTool {
         })
     }
 
-    async fn call(
-        &self,
-        _context: &mut ToolContext,
-        args: Self::Args,
-    ) -> Result<String, Self::Error> {
+    async fn call(&self, _context: &mut ToolContext, args: Self::Args) -> Result<String, Self::Error> {
         self.collector.push(Proposal {
             initiative: self.initiative.clone(),
             document: args.document,
@@ -114,10 +105,7 @@ mod tests {
             rationale: "primera versión".into(),
             files: None,
         };
-        let reply = tool
-            .call(&mut ToolContext::new(), args)
-            .await
-            .expect("la herramienta no falla");
+        let reply = tool.call(&mut ToolContext::new(), args).await.expect("la herramienta no falla");
         assert!(reply.contains("no se modificó ningún archivo"));
         let proposals = collector.take();
         assert_eq!(proposals.len(), 1);

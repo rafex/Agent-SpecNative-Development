@@ -55,9 +55,7 @@ pub fn sanitize_text(value: &str, api_key: Option<&str>) -> String {
         text = text.replace(key, "[CREDENCIAL OCULTA]");
     }
     p.url
-        .replace_all(&text, |caps: &regex::Captures<'_>| {
-            safe_url(caps[0].trim_end_matches(['.', ',', ';', ':', ')']))
-        })
+        .replace_all(&text, |caps: &regex::Captures<'_>| safe_url(caps[0].trim_end_matches(['.', ',', ';', ':', ')'])))
         .into_owned()
 }
 
@@ -278,12 +276,21 @@ en https://u:p@x.example/v1?key=SECRET#f. Fin";
         let xdg = Env::with_home("/home/u").set("XDG_STATE_HOME", "/state");
         assert_eq!(log_directory_candidates(Platform::Linux, &xdg)[1], PathBuf::from("/state/asn/logs"));
         let relative = Env::with_home("/home/u").set("XDG_STATE_HOME", "relativo");
-        assert_eq!(log_directory_candidates(Platform::Linux, &relative)[1], PathBuf::from("/home/u/.local/state/asn/logs"));
+        assert_eq!(
+            log_directory_candidates(Platform::Linux, &relative)[1],
+            PathBuf::from("/home/u/.local/state/asn/logs")
+        );
         assert_eq!(log_directory_candidates(Platform::MacOs, &env)[1], PathBuf::from("/home/u/Library/Logs/asn"));
     }
 
     fn failure<'a>(message: &str) -> Failure<'a> {
-        Failure { operation: "demo", message: message.to_owned(), error_type: "Error", attempts: 1, ..Failure::default() }
+        Failure {
+            operation: "demo",
+            message: message.to_owned(),
+            error_type: "Error",
+            attempts: 1,
+            ..Failure::default()
+        }
     }
 
     #[test]
@@ -331,7 +338,10 @@ en https://u:p@x.example/v1?key=SECRET#f. Fin";
             log.record(&failure(&format!("falla número {n} {}", "x".repeat(150))));
         }
         let names: Vec<_> = {
-            let mut v: Vec<_> = fs::read_dir(tmp.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+            let mut v: Vec<_> = fs::read_dir(tmp.path())
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
             v.sort();
             v
         };

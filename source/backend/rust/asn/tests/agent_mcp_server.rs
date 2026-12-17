@@ -1,6 +1,8 @@
 //! El servidor MCP del agente con un cliente rmcp de verdad: el contrato de las seis herramientas
 //! en memoria y el ejecutable `asn-agent-mcp` por stdio.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 mod support;
 
 use std::path::Path;
@@ -88,6 +90,7 @@ async fn the_server_offers_the_six_tools_and_its_instructions() {
     assert_eq!(names, TOOLS);
     let info = client.peer().peer_info().expect("información del servidor");
     assert_eq!(info.instructions.as_deref(), Some(INSTRUCTIONS));
+    assert_eq!(info.server_info.as_ref().map(|s| s.name.as_str()), Some("asn-agent"), "el nombre del piloto");
 }
 
 #[tokio::test]
@@ -96,8 +99,14 @@ async fn the_tool_schemas_require_what_the_pilot_required() {
     let tools = client.list_tools(std::time::Duration::from_secs(5)).await.unwrap();
     let required = |name: &str| -> Vec<String> {
         let tool = tools.iter().find(|t| t.name == name).unwrap();
-        let mut required: Vec<String> = tool.input_schema.get("required").and_then(Value::as_array).into_iter().flatten()
-            .filter_map(|v| v.as_str().map(str::to_owned)).collect();
+        let mut required: Vec<String> = tool
+            .input_schema
+            .get("required")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
         required.sort();
         required
     };
@@ -111,12 +120,14 @@ async fn the_tool_schemas_require_what_the_pilot_required() {
 
 #[tokio::test]
 async fn a_whole_session_goes_through_the_protocol_with_an_explicit_approval() {
-    let (client, connector, _repo) = in_memory(vec![propose("c1", "spec", "# SPEC nuevo"), MockTurn::text("Revisa.")]).await;
+    let (client, connector, _repo) =
+        in_memory(vec![propose("c1", "spec", "# SPEC nuevo"), MockTurn::text("Revisa.")]).await;
     let started = structured(&call(&client, "agent_session_start", json!({"initiative": "demo"})).await);
     assert_eq!(started["status"], "ready");
     let id = started["session_id"].as_str().unwrap().to_owned();
 
-    let proposed = structured(&call(&client, "agent_session_message", json!({"session_id": id, "message": "define"})).await);
+    let proposed =
+        structured(&call(&client, "agent_session_message", json!({"session_id": id, "message": "define"})).await);
     assert_eq!(proposed["status"], "approval_required");
     let token = proposed["approval_token"].as_str().unwrap().to_owned();
     assert!(connector.calls.lock().unwrap().iter().all(|(name, _)| !name.starts_with("write_")));
@@ -124,7 +135,8 @@ async fn a_whole_session_goes_through_the_protocol_with_an_explicit_approval() {
     let status = structured(&call(&client, "agent_session_status", json!({"session_id": id})).await);
     assert_eq!(status["pending"], true);
 
-    let applied = structured(&call(&client, "agent_session_approve", json!({"session_id": id, "approval_token": token})).await);
+    let applied =
+        structured(&call(&client, "agent_session_approve", json!({"session_id": id, "approval_token": token})).await);
     assert_eq!(applied["status"], "applied", "{applied}");
     assert!(connector.calls.lock().unwrap().iter().any(|(name, _)| name == "write_spec"));
 
@@ -136,7 +148,9 @@ async fn a_whole_session_goes_through_the_protocol_with_an_explicit_approval() {
 async fn a_failure_the_pilot_raised_is_a_tool_error_with_the_message() {
     let (client, _, _repo) = in_memory(vec![MockTurn::error("el proveedor falló")]).await;
     let id = structured(&call(&client, "agent_session_start", json!({"initiative": "demo"})).await)["session_id"]
-        .as_str().unwrap().to_owned();
+        .as_str()
+        .unwrap()
+        .to_owned();
     let result = call(&client, "agent_session_message", json!({"session_id": id, "message": "hola"})).await;
     assert_eq!(result.is_error, Some(true));
     assert!(format!("{result:?}").contains("el proveedor falló"));
@@ -163,6 +177,7 @@ async fn spawn_binary(home: &Path, args: &[&str]) -> McpConnection {
 async fn the_binary_serves_the_protocol_on_stdout_and_logs_failures_to_a_file_instead() {
     let repo = repo_with_initiatives(&["demo"]);
     let home = tempfile::tempdir().unwrap();
+    let started_at = std::time::SystemTime::now() - std::time::Duration::from_secs(1);
     let client = spawn_binary(home.path(), &["--repo", repo.path().to_str().unwrap()]).await;
 
     assert_eq!(client.list_tools(std::time::Duration::from_secs(10)).await.unwrap().len(), 6);
@@ -172,8 +187,19 @@ async fn the_binary_serves_the_protocol_on_stdout_and_logs_failures_to_a_file_in
     assert!(started["text"].as_str().unwrap().contains("SPECNATIVE_AGENT_MODEL"));
     client.close().await;
 
-    let log = home.path().join("state/asn/logs/asn-failures.jsonl");
-    let content = std::fs::read_to_string(&log).unwrap_or_else(|e| panic!("{}: {e}", log.display()));
+    // El registro va al primer directorio escribible: /var/log/asn (p. ej. como root en la CI), el de
+    // estado del usuario o /tmp/asn. Vale el que se escribió durante esta prueba.
+    let candidates = [
+        std::path::PathBuf::from("/var/log/asn"),
+        home.path().join("state/asn/logs"),
+        std::path::PathBuf::from("/tmp/asn"),
+    ];
+    let written = candidates
+        .iter()
+        .map(|dir| dir.join("asn-failures.jsonl"))
+        .find(|log| std::fs::metadata(log).and_then(|m| m.modified()).is_ok_and(|modified| modified >= started_at))
+        .expect("un registro de fallos escrito durante la prueba");
+    let content = std::fs::read_to_string(&written).unwrap();
     assert!(content.contains("agent_mcp_start"), "{content}");
 }
 
@@ -193,7 +219,10 @@ fn the_binary_rejects_sse_with_a_clear_message_and_a_silent_stdout() {
 
 #[test]
 fn the_mcp_python_and_mcp_script_options_come_together() {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_asn-agent-mcp")).args(["--mcp-python", "python3"]).output().unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_asn-agent-mcp"))
+        .args(["--mcp-python", "python3"])
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("--mcp-script"));
 }
@@ -202,7 +231,9 @@ fn the_mcp_python_and_mcp_script_options_come_together() {
 
 fn real_mcp() -> Option<(std::path::PathBuf, std::path::PathBuf, std::path::PathBuf)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..").canonicalize().ok()?;
-    let python = std::env::var_os("ASN_TEST_MCP_PYTHON").map(Into::into).unwrap_or_else(|| root.join(".specnative/.venv/bin/python"));
+    let python = std::env::var_os("ASN_TEST_MCP_PYTHON")
+        .map(Into::into)
+        .unwrap_or_else(|| root.join(".specnative/.venv/bin/python"));
     let script = std::env::var_os("ASN_TEST_MCP_SCRIPT")
         .map(Into::into)
         .unwrap_or_else(|| root.join("../SpecNative-Development/tools/specnative_mcp.py"));
@@ -243,13 +274,22 @@ async fn the_binary_runs_a_session_against_the_real_framework_mcp_and_a_local_pr
     let (base, _seen) = serve(vec![(200, reply)]).await;
 
     let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_asn-agent-mcp")).configure(|cmd| {
-        cmd.args(["--repo", repo.path().to_str().unwrap(), "--mcp-python", python.to_str().unwrap(), "--mcp-script", script.to_str().unwrap(), "--secrets-backend", "none"])
-            .env("HOME", home.path())
-            .env("XDG_STATE_HOME", home.path().join("state"))
-            .env("TMPDIR", tmp.path())
-            .env("SPECNATIVE_AGENT_MODEL", "gpt-x")
-            .env("SPECNATIVE_AGENT_API_BASE", &base)
-            .env("OPENAI_API_KEY", "tok-E2E-SECRET-123456");
+        cmd.args([
+            "--repo",
+            repo.path().to_str().unwrap(),
+            "--mcp-python",
+            python.to_str().unwrap(),
+            "--mcp-script",
+            script.to_str().unwrap(),
+            "--secrets-backend",
+            "none",
+        ])
+        .env("HOME", home.path())
+        .env("XDG_STATE_HOME", home.path().join("state"))
+        .env("TMPDIR", tmp.path())
+        .env("SPECNATIVE_AGENT_MODEL", "gpt-x")
+        .env("SPECNATIVE_AGENT_API_BASE", &base)
+        .env("OPENAI_API_KEY", "tok-E2E-SECRET-123456");
     });
     let client = McpConnection::new(
         client_config("asn-test", "0").serve(TokioChildProcess::new(process).unwrap()).await.unwrap(),
@@ -267,8 +307,13 @@ async fn the_binary_runs_a_session_against_the_real_framework_mcp_and_a_local_pr
     assert!(!started.to_string().contains("tok-E2E"));
     let id = started["session_id"].as_str().unwrap().to_owned();
 
-    let answer = structured(&call(&client, "agent_session_message", json!({"session_id": id, "message": "hola"})).await);
-    assert_eq!((answer["status"].as_str(), answer["text"].as_str()), (Some("question"), Some("Hola desde el proveedor local.")), "{answer}");
+    let answer =
+        structured(&call(&client, "agent_session_message", json!({"session_id": id, "message": "hola"})).await);
+    assert_eq!(
+        (answer["status"].as_str(), answer["text"].as_str()),
+        (Some("question"), Some("Hola desde el proveedor local.")),
+        "{answer}"
+    );
     let events = std::fs::read_to_string(eval_log).unwrap();
     assert_eq!(events.lines().count(), 1, "una petición al modelo");
     assert!(!events.contains("tok-E2E"));

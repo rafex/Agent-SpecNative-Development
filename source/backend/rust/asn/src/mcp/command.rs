@@ -22,17 +22,10 @@ pub struct McpCommand {
 
 impl McpCommand {
     fn new(runtime: &McpRuntime, repo: &Path, extra: &[&str]) -> Self {
-        let mut args: Vec<OsString> = vec![
-            runtime.script.clone().into_os_string(),
-            "--repo".into(),
-            repo.as_os_str().to_owned(),
-        ];
+        let mut args: Vec<OsString> =
+            vec![runtime.script.clone().into_os_string(), "--repo".into(), repo.as_os_str().to_owned()];
         args.extend(extra.iter().map(OsString::from));
-        Self {
-            program: runtime.python.clone(),
-            args,
-            cwd: repo.to_path_buf(),
-        }
+        Self { program: runtime.python.clone(), args, cwd: repo.to_path_buf() }
     }
 }
 
@@ -49,11 +42,7 @@ fn project_python(repo: &Path) -> PathBuf {
 ///
 /// La descarga de un release verificado (el tercer escalón del piloto) queda para
 /// TASK-AGENTE-SPECNATIV-0037.
-pub fn resolve_command(
-    repo: &Path,
-    explicit: Option<&McpRuntime>,
-    extra: &[&str],
-) -> Result<McpCommand, McpError> {
+pub fn resolve_command(repo: &Path, explicit: Option<&McpRuntime>, extra: &[&str]) -> Result<McpCommand, McpError> {
     resolve_command_with(repo, explicit, extra, find_global_mcp)
 }
 
@@ -68,10 +57,7 @@ pub fn resolve_command_with(
         return Ok(McpCommand::new(runtime, repo, extra));
     }
     if let Some(script) = find_local_mcp(repo) {
-        let runtime = McpRuntime {
-            python: project_python(repo),
-            script,
-        };
+        let runtime = McpRuntime { python: project_python(repo), script };
         return Ok(McpCommand::new(&runtime, repo, extra));
     }
     if let Some(runtime) = global() {
@@ -86,10 +72,8 @@ mod tests {
 
     #[test]
     fn explicit_runtime_wins_and_carries_extra_flags() {
-        let runtime = McpRuntime {
-            python: PathBuf::from("/venv/python"),
-            script: PathBuf::from("/fw/specnative_mcp.py"),
-        };
+        let runtime =
+            McpRuntime { python: PathBuf::from("/venv/python"), script: PathBuf::from("/fw/specnative_mcp.py") };
         let command = resolve_command(Path::new("/repo"), Some(&runtime), &["--enable-write-tools"]).unwrap();
         assert_eq!(command.program, PathBuf::from("/venv/python"));
         assert_eq!(

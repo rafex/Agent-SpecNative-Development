@@ -20,10 +20,23 @@ pub type Calls = Arc<Mutex<Vec<(String, Value)>>>;
 
 pub const TEMPLATES: &str = "── Spec templates ──────\n     feature-rest-endpoint     endpoint REST\n     bug-fix                   corrección\n── Decision snippets ──────\n     jwt-authentication        JWT\n";
 
-async fn serve_fake(stream: DuplexStream, calls: Calls, fail_write_spec_once: Arc<Mutex<bool>>, validation: Arc<Mutex<String>>) {
+async fn serve_fake(
+    stream: DuplexStream,
+    calls: Calls,
+    fail_write_spec_once: Arc<Mutex<bool>>,
+    validation: Arc<Mutex<String>>,
+) {
     let tools = [
-        "status", "read_spec", "context_snapshot", "list_templates", "validate", "health_check", "list_specs",
-        "write_spec", "write_tasks", "apply_spec_template",
+        "status",
+        "read_spec",
+        "context_snapshot",
+        "list_templates",
+        "validate",
+        "health_check",
+        "list_specs",
+        "write_spec",
+        "write_tasks",
+        "apply_spec_template",
     ];
     let (read, mut write) = tokio::io::split(stream);
     let mut lines = BufReader::new(read).lines();
@@ -95,11 +108,14 @@ impl Default for FakeConnector {
 impl Connector for FakeConnector {
     async fn connect(&self, _extra: &[&str]) -> Result<McpConnection, McpError> {
         let (client_end, server_end) = tokio::io::duplex(64 * 1024);
-        tokio::spawn(serve_fake(server_end, self.calls.clone(), self.fail_write_spec_once.clone(), self.validation.clone()));
-        let running = client_config("asn-test", "0")
-            .serve(client_end)
-            .await
-            .map_err(|e| McpError::Transport(e.to_string()))?;
+        tokio::spawn(serve_fake(
+            server_end,
+            self.calls.clone(),
+            self.fail_write_spec_once.clone(),
+            self.validation.clone(),
+        ));
+        let running =
+            client_config("asn-test", "0").serve(client_end).await.map_err(|e| McpError::Transport(e.to_string()))?;
         Ok(McpConnection::new(running))
     }
 }
@@ -118,7 +134,6 @@ impl History for RecordingHistory {
         self.turns.lock().unwrap().push((user.to_owned(), assistant.to_owned()));
     }
 }
-
 
 pub fn config_for(repo: &std::path::Path) -> Config {
     let env = Env::with_home(repo);
@@ -150,7 +165,11 @@ pub fn propose(id: &str, document: &str, content: &str) -> MockTurn {
 }
 
 pub fn two_proposals() -> Vec<MockTurn> {
-    vec![propose("c1", "spec", "# SPEC nuevo"), propose("c2", "tasks", "# TASKS nuevo"), MockTurn::text("Revisa las propuestas.")]
+    vec![
+        propose("c1", "spec", "# SPEC nuevo"),
+        propose("c2", "tasks", "# TASKS nuevo"),
+        MockTurn::text("Revisa las propuestas."),
+    ]
 }
 
 /// Terminal con guion: cada lectura consume la siguiente línea; al agotarse, la entrada termina.
@@ -215,7 +234,9 @@ pub async fn serve(responses: Vec<(u16, String)>) -> (String, Arc<Mutex<Vec<Capt
             };
             let length = head
                 .lines()
-                .find_map(|line| line.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
+                .find_map(|line| {
+                    line.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0))
+                })
                 .unwrap_or(0usize);
             while buffer.len() < body_start + length {
                 let n = socket.read(&mut chunk).await.unwrap_or(0);
@@ -238,4 +259,3 @@ pub async fn serve(responses: Vec<(u16, String)>) -> (String, Arc<Mutex<Vec<Capt
     });
     (base, log)
 }
-

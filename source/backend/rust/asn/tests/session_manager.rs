@@ -1,6 +1,8 @@
 //! El gestor de sesiones del servidor MCP del agente: estados de arranque, mensajes, aprobación,
 //! errores como estado y registro de fallos sin credenciales.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 mod support;
 
 use std::sync::Arc;
@@ -53,7 +55,9 @@ fn fixture(env: impl FnOnce(Env) -> Env, turns: Vec<MockTurn>) -> Fixture {
 }
 
 fn configured(env: Env) -> Env {
-    env.set("SPECNATIVE_AGENT_MODEL", "gpt-x").set("OPENAI_API_KEY", KEY).set("SPECNATIVE_AGENT_API_BASE", "https://api.example.test/v1")
+    env.set("SPECNATIVE_AGENT_MODEL", "gpt-x")
+        .set("OPENAI_API_KEY", KEY)
+        .set("SPECNATIVE_AGENT_API_BASE", "https://api.example.test/v1")
 }
 
 impl Fixture {
@@ -124,7 +128,10 @@ async fn a_proposal_needs_the_token_and_writes_only_after_approval() {
     assert_eq!(proposed["status"], "approval_required");
     assert_eq!(proposed["action"], "proposals");
     let token = proposed["approval_token"].as_str().unwrap().to_owned();
-    assert!(f.connector.calls.lock().unwrap().iter().all(|(name, _)| !name.starts_with("write_")), "nada se escribe antes");
+    assert!(
+        f.connector.calls.lock().unwrap().iter().all(|(name, _)| !name.starts_with("write_")),
+        "nada se escribe antes"
+    );
 
     let pending = f.manager.status(&id).unwrap();
     assert_eq!((pending["status"].as_str(), pending["pending"].as_bool()), (Some("approval_required"), Some(true)));
@@ -136,7 +143,8 @@ async fn a_proposal_needs_the_token_and_writes_only_after_approval() {
 
     let applied = f.manager.approve(&id, &token).await.unwrap();
     assert_eq!(applied["status"], "applied", "{applied}");
-    let writes: Vec<String> = f.connector.calls.lock().unwrap().iter().map(|(n, _)| n.clone()).filter(|n| n.starts_with("write_")).collect();
+    let writes: Vec<String> =
+        f.connector.calls.lock().unwrap().iter().map(|(n, _)| n.clone()).filter(|n| n.starts_with("write_")).collect();
     assert_eq!(writes, ["write_spec"]);
     assert_eq!(f.manager.status(&id).unwrap()["pending"], false);
 }
@@ -162,11 +170,18 @@ async fn an_unknown_session_is_an_error_status_and_the_failure_is_logged_with_th
         ("agent_mcp_approve", f.manager.approve("nada", "t").await),
     ] {
         let value = result.unwrap();
-        assert_eq!((value["status"].as_str(), value["text"].as_str()), (Some("error"), Some("Sesión inexistente.")), "{name}");
+        assert_eq!(
+            (value["status"].as_str(), value["text"].as_str()),
+            (Some("error"), Some("Sesión inexistente.")),
+            "{name}"
+        );
         assert_eq!(value["session_id"], "nada");
     }
     let operations: Vec<String> = f.failures().iter().map(|e| e["operation"].as_str().unwrap().to_owned()).collect();
-    assert_eq!(operations, ["agent_mcp_message", "agent_mcp_status", "agent_mcp_reject", "agent_mcp_close", "agent_mcp_approve"]);
+    assert_eq!(
+        operations,
+        ["agent_mcp_message", "agent_mcp_status", "agent_mcp_reject", "agent_mcp_close", "agent_mcp_approve"]
+    );
 }
 
 #[tokio::test]

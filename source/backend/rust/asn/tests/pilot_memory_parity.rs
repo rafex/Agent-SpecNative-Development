@@ -4,6 +4,8 @@
 //! Necesita un Python con `sqlite_vec` (versión 0.1.9, la que enlaza Rust). Se indica con
 //! `ASN_TEST_PYTHON_VEC`; sin él la prueba se omite.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -78,13 +80,8 @@ fn setup() -> Option<(PathBuf, PathBuf)> {
 }
 
 fn run_python(python: &Path, pilot: &Path, database: &Path, mode: &str) -> serde_json::Value {
-    let output = Command::new(python)
-        .args(["-I", "-c", PYTHON_FAKE])
-        .arg(pilot)
-        .arg(database)
-        .arg(mode)
-        .output()
-        .unwrap();
+    let output =
+        Command::new(python).args(["-I", "-c", PYTHON_FAKE]).arg(pilot).arg(database).arg(mode).output().unwrap();
     assert!(output.status.success(), "Python falló: {}", String::from_utf8_lossy(&output.stderr));
     serde_json::from_str(String::from_utf8_lossy(&output.stdout).lines().last().unwrap()).unwrap()
 }
@@ -103,8 +100,12 @@ fn rust_reads_the_vector_tables_the_pilot_wrote_without_recomputing_anything() {
     assert!(store.wait_for_reindex(Duration::from_secs(20)));
     assert_eq!(embedder.0.load(Ordering::SeqCst), 0, "el perfil ya estaba `ready`: no se recalcula ningún vector");
     assert_eq!(store.vector_error(), None);
-    let recalled: Vec<String> = store.recall_similar("quiero hablar del perro", "demo", 2).into_iter().map(|m| m.user).collect();
-    assert_eq!(recalled, written["recalled"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>());
+    let recalled: Vec<String> =
+        store.recall_similar("quiero hablar del perro", "demo", 2).into_iter().map(|m| m.user).collect();
+    assert_eq!(
+        recalled,
+        written["recalled"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>()
+    );
 }
 
 #[test]

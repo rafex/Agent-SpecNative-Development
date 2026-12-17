@@ -1,6 +1,8 @@
 //! Sesión ASN contra un MCP falso en memoria y un modelo simulado: turnos, aprobación por token,
 //! escritura sólo tras aprobar y propuestas que sobreviven a un fallo de escritura.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 mod support;
 
 use std::sync::Arc;
@@ -28,7 +30,11 @@ impl Fixture {
     }
 
     fn writes(&self) -> Vec<String> {
-        self.calls().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("write_") || n == "apply_spec_template").collect()
+        self.calls()
+            .into_iter()
+            .map(|(n, _)| n)
+            .filter(|n| n.starts_with("write_") || n == "apply_spec_template")
+            .collect()
     }
 }
 
@@ -57,7 +63,10 @@ async fn a_question_turn_records_history_and_recalls_memories() {
     assert_eq!(response.text, "¿Quién usará esto?");
     assert_eq!(response.proposals, Some(vec![]));
     assert_eq!(response.session_id, "sesion-1");
-    assert_eq!(f.history.turns.lock().unwrap().clone(), [("Quiero un portal".to_owned(), "¿Quién usará esto?".to_owned())]);
+    assert_eq!(
+        f.history.turns.lock().unwrap().clone(),
+        [("Quiero un portal".to_owned(), "¿Quién usará esto?".to_owned())]
+    );
     let sent = format!("{:?}", f.model.requests()[0].chat_history);
     assert!(sent.contains("recuerdo-previo") && sent.contains("CONTEXTO"), "{sent}");
     assert!(f.writes().is_empty());
@@ -91,7 +100,11 @@ async fn nothing_is_written_until_the_matching_token_approves() {
     let calls = f.calls();
     let write_spec = calls.iter().find(|(n, _)| n == "write_spec").unwrap();
     assert_eq!(write_spec.1, json!({"initiative": "demo", "content": "# SPEC nuevo"}));
-    let order: Vec<_> = calls.iter().map(|(n, _)| n.as_str()).filter(|n| n.starts_with("write_") || ["validate", "health_check"].contains(n)).collect();
+    let order: Vec<_> = calls
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .filter(|n| n.starts_with("write_") || ["validate", "health_check"].contains(n))
+        .collect();
     assert_eq!(order, ["write_spec", "write_tasks", "validate", "health_check"]);
 
     // El token no se puede reutilizar y la sesión vuelve a aceptar mensajes.
@@ -149,7 +162,11 @@ async fn template_commands_list_validate_and_require_approval() {
 async fn the_context_depends_on_the_spec_and_the_model_family() {
     let existing = fixture(vec![MockTurn::text("ok")], "gpt-x", true).await;
     let snapshot = existing.calls().into_iter().find(|(n, _)| n == "context_snapshot").unwrap();
-    assert_eq!(snapshot.1, json!({"initiative": "demo", "full": true}), "con SPEC el modelo debe ver el documento completo");
+    assert_eq!(
+        snapshot.1,
+        json!({"initiative": "demo", "full": true}),
+        "con SPEC el modelo debe ver el documento completo"
+    );
 
     let fresh = fixture(vec![MockTurn::text("ok")], "gpt-x", false).await;
     let snapshot = fresh.calls().into_iter().find(|(n, _)| n == "context_snapshot").unwrap();
@@ -178,8 +195,11 @@ async fn initiatives_with_path_separators_are_rejected() {
     for bad in ["", "  ", "../x", "a/b", ".."] {
         let mcp = Arc::new(SpecNativeMcp::connect(FakeConnector::default()).await.unwrap());
         let model = MockCompletionModel::text("x");
-        let built = BuiltModel { model: model.into(), profile: ModelProfile::new("m".into(), None, None, None), eval: None };
-        let result = AgentSession::from_mcp(config.clone(), bad, mcp, built, Arc::new(asn::history::NullHistory), None, true).await;
+        let built =
+            BuiltModel { model: model.into(), profile: ModelProfile::new("m".into(), None, None, None), eval: None };
+        let result =
+            AgentSession::from_mcp(config.clone(), bad, mcp, built, Arc::new(asn::history::NullHistory), None, true)
+                .await;
         assert!(matches!(result, Err(SessionError::Session(_))), "{bad:?}");
     }
 }

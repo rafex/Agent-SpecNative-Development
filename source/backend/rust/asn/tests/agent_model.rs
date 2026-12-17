@@ -1,6 +1,8 @@
 //! El agente ASN contra un modelo simulado: perfil de Groq/GPT-OSS, reintentos por respuesta vacía,
 //! crecimiento del tope de tokens, descarte de turnos fallidos y propuestas. Sin red.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // en pruebas, un fallo es el mensaje
+
 use asn::agent::{AgentError, Memory, SpecNativeAgent};
 use asn::config::ServiceTier;
 use std::sync::{Arc, Mutex};
@@ -171,13 +173,12 @@ async fn proposals_are_returned_with_the_turn_and_cleared_on_failure() {
 async fn the_task_carries_the_context_memories_and_the_safe_prompt() {
     let model = MockCompletionModel::text("ok");
     let memories = [Memory { initiative: "otra".into(), user: "antes".into(), assistant: "respuesta previa".into() }];
-    agent(&model, generic())
-        .run_turn("Quiero copiar el login de Facebook", "CTX-REPO", &memories)
-        .await
-        .unwrap();
+    agent(&model, generic()).run_turn("Quiero copiar el login de Facebook", "CTX-REPO", &memories).await.unwrap();
 
     let sent = format!("{:?}", model.requests()[0].chat_history);
-    for expected in ["Iniciativa actual: demo", "Modo de preguntas: una pregunta", "CTX-REPO", "respuesta previa", "ficticia"] {
+    for expected in
+        ["Iniciativa actual: demo", "Modo de preguntas: una pregunta", "CTX-REPO", "respuesta previa", "ficticia"]
+    {
         assert!(sent.contains(expected), "falta {expected:?} en el prompt");
     }
     assert!(!sent.contains("Facebook"));
@@ -205,7 +206,8 @@ fn recording(model: &MockCompletionModel, profile: ModelProfile) -> (SpecNativeA
 #[tokio::test]
 async fn every_chat_call_is_recorded_with_its_result_and_a_safe_endpoint() {
     let model = MockCompletionModel::from_turns([MockTurn::text("hola").with_finish_reason(FinishReason::Stop)]);
-    let profile = ModelProfile::new("gpt-x".into(), Some("https://usuario:clave@example.com/v1?api-key=zzz".into()), None, None);
+    let profile =
+        ModelProfile::new("gpt-x".into(), Some("https://usuario:clave@example.com/v1?api-key=zzz".into()), None, None);
     let (asn, calls) = recording(&model, profile);
     asn.run_turn("hola", "ctx", &[]).await.unwrap();
     let recorded = calls.0.lock().unwrap().clone();
