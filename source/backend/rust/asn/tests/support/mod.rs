@@ -190,6 +190,10 @@ pub struct ScriptedTerminal {
     pub inputs: std::collections::VecDeque<String>,
     pub prompts: Vec<String>,
     pub output: Vec<String>,
+    /// Palabras ofrecidas para autocompletar en cada lectura que las ofrece.
+    pub offered: Vec<Vec<String>>,
+    /// Bloques enviados como Markdown.
+    pub markdown: Vec<String>,
 }
 
 impl ScriptedTerminal {
@@ -209,6 +213,14 @@ impl asn::controller::Terminal for ScriptedTerminal {
     fn read_line(&mut self, prompt: &str) -> Option<String> {
         self.prompts.push(prompt.to_owned());
         self.inputs.pop_front()
+    }
+    fn read_line_completing(&mut self, prompt: &str, words: &[String]) -> Option<String> {
+        self.offered.push(words.to_vec());
+        self.read_line(prompt)
+    }
+    fn say_markdown(&mut self, markdown: &str) {
+        self.markdown.push(markdown.to_owned());
+        self.say(markdown);
     }
 }
 

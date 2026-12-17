@@ -30,8 +30,10 @@ evada la validación.
 Al iniciar, ASN muestra el identificador del modelo cargado. En la sesión puedes
 describir la idea y responder las preguntas del agente. `/model` vuelve a mostrar
 el modelo activo; `/help` muestra ayuda, `/quit` cierra la sesión y `/template`
-lista las plantillas disponibles. En un terminal interactivo, edita la línea con
-las flechas izquierda/derecha y `Home`/`End` antes de enviarla. En modo por bloques:
+lista las plantillas disponibles. En un terminal interactivo la línea se edita
+con las flechas y los atajos habituales, las flechas arriba/abajo recorren lo
+escrito en la sesión y `Tab` completa los comandos `/` y los slugs de iniciativa
+existentes. Con `mdcat` instalado, `/help` se muestra con formato. En modo por bloques:
 
 ```bash
 asn --repo . --question-mode batch

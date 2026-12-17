@@ -22,6 +22,7 @@ pub mod history_setup;
 pub mod history_store;
 pub mod history_vectors;
 pub mod launcher;
+pub mod line_editor;
 pub mod mcp;
 pub mod mcp_check;
 pub mod memory_commands;

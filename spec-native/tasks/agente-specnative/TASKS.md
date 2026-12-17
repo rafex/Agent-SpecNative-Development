@@ -827,7 +827,7 @@ Una escritura aprobada reemplaza SPEC.md o TASKS.md completo, y se le pide al mo
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0043"
 title = "Rust: edición de línea y autocompletado en la sesión de asn"
-state = "todo"
+state = "done"
 priority = "p2"
 owner = "rafex"
 labels = []
@@ -835,6 +835,7 @@ dependencies = ["TASK-AGENTE-SPECNATIV-0036"]
 expected_files = []
 close_criteria = "La sesión de asn permite editar la línea, recorrer el historial y autocompletar iniciativas y comandos /."
 validation = ["make check", "prueba manual en terminal"]
+completion_evidence = ["make ci (rustfmt, clippy -D warnings, pruebas en Podman) y cargo test pasan con 276 pruebas; make docs pasa. src/line_editor.rs usa rustyline 19 (sin features por omisión): StdTerminal lee con edición de línea sólo si stdin y stdout son terminal; historial en memoria de la sesión; Tab completa los comandos / y, en la pregunta de iniciativa, los slugs existentes por prefijo y después por subsecuencia sin distinguir mayúsculas (como el FuzzyWordCompleter del piloto); Ctrl-C descarta la línea y Ctrl-D cierra la entrada. /help se muestra con mdcat --ansi si está instalado, si no en texto. Sin terminal se lee stdin como antes, así que los guiones no cambian. Pruebas: 3 unitarias de completado y una de controlador (se ofrecen las iniciativas; /help pasa por say_markdown; la línea de conversación sólo completa comandos /). Prueba en terminal real (pseudo-terminal con la copia temporal del repositorio): «agen»+Tab dio agente-specnative, «/hel»+Tab abrió /help con formato de mdcat, flecha arriba recuperó /help, Ctrl-U la borró y «/qu»+Tab cerró con código 0. Además se actualizó help.md, que aún describía el piloto (acción JSON en Groq, final_answer, MCP incluido), y using-agent.md."]
 ```
 
 El piloto usaba prompt_toolkit (historial con flechas, autocompletado difuso de iniciativas y de comandos /) y mdcat para /help. asn en Rust lee líneas sin edición. Evaluar rustyline o reedline y un render Markdown simple en terminal.

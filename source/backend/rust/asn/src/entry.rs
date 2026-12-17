@@ -26,7 +26,7 @@ pub async fn run_process(optional_preflight: bool) -> ! {
         cwd: std::env::current_dir().unwrap_or_else(|_| ".".into()),
         history: None,
     };
-    let mut terminal = StdTerminal;
+    let mut terminal = StdTerminal::default();
     let code = run(cli, &ctx, &mut terminal, &mut TerminalPrompter).await;
     std::process::exit(code);
 }

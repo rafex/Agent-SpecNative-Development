@@ -51,6 +51,7 @@ rpassword = "7"
 rusqlite = { version = "0.44", features = ["bundled"] }
 sqlite-vec = "=0.1.9"
 sha2 = "0.10"
+rustyline = { version = "19.0.0", default-features = false }
 
 [dev-dependencies]
 rig-core = { version = "=0.47.2", features = ["reqwest", "test-utils"] }

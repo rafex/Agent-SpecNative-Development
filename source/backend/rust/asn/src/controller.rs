@@ -12,6 +12,7 @@ use crate::config::{Config, effective_reasoning_effort};
 use crate::domain::ChangeMode;
 use crate::failure_log::{Failure, FailureLog};
 use crate::history::History;
+use crate::line_editor::{LineEditor, render_markdown};
 use crate::mcp::{Connector, SpecNativeMcp, no_arguments};
 use crate::model::{BuiltModel, ModelError};
 use crate::ports::{McpError, McpPort};
@@ -27,6 +28,15 @@ pub trait Terminal {
     fn say(&mut self, text: &str);
     /// Una línea del usuario, o `None` si la entrada terminó.
     fn read_line(&mut self, prompt: &str) -> Option<String>;
+    /// Como [`Terminal::read_line`], ofreciendo `words` para autocompletar en un terminal.
+    fn read_line_completing(&mut self, prompt: &str, words: &[String]) -> Option<String> {
+        let _ = words;
+        self.read_line(prompt)
+    }
+    /// Texto Markdown; un terminal puede darle formato.
+    fn say_markdown(&mut self, markdown: &str) {
+        self.say(markdown);
+    }
     /// Si la entrada es un terminal interactivo.
     fn interactive(&self) -> bool {
         false
@@ -40,12 +50,33 @@ impl<T: Terminal + ?Sized> Terminal for &mut T {
     fn read_line(&mut self, prompt: &str) -> Option<String> {
         (**self).read_line(prompt)
     }
+    fn read_line_completing(&mut self, prompt: &str, words: &[String]) -> Option<String> {
+        (**self).read_line_completing(prompt, words)
+    }
+    fn say_markdown(&mut self, markdown: &str) {
+        (**self).say_markdown(markdown);
+    }
     fn interactive(&self) -> bool {
         (**self).interactive()
     }
 }
 
-pub struct StdTerminal;
+/// Terminal real: con edición de línea si stdin y stdout son un terminal, si no stdin tal cual.
+#[derive(Default)]
+pub struct StdTerminal {
+    editor: Option<LineEditor>,
+    editor_failed: bool,
+}
+
+impl StdTerminal {
+    fn editor(&mut self) -> Option<&mut LineEditor> {
+        if self.editor.is_none() && !self.editor_failed && self.interactive() {
+            self.editor = LineEditor::new();
+            self.editor_failed = self.editor.is_none();
+        }
+        self.editor.as_mut()
+    }
+}
 
 impl Terminal for StdTerminal {
     fn say(&mut self, text: &str) {
@@ -53,12 +84,27 @@ impl Terminal for StdTerminal {
     }
 
     fn read_line(&mut self, prompt: &str) -> Option<String> {
+        self.read_line_completing(prompt, &[])
+    }
+
+    fn read_line_completing(&mut self, prompt: &str, words: &[String]) -> Option<String> {
+        if let Some(editor) = self.editor() {
+            return editor.read(prompt, words);
+        }
         print!("{prompt}");
         let _ = std::io::stdout().flush();
         let mut line = String::new();
         match std::io::stdin().lock().read_line(&mut line) {
             Ok(0) | Err(_) => None,
             Ok(_) => Some(line.trim_end_matches(['\n', '\r']).to_owned()),
+        }
+    }
+
+    fn say_markdown(&mut self, markdown: &str) {
+        if self.interactive() {
+            println!("{}", render_markdown(markdown));
+        } else {
+            println!("{markdown}");
         }
     }
 
@@ -182,7 +228,12 @@ impl<T: Terminal> Controller<T> {
         } else {
             self.say(&format!("Iniciativas disponibles: {}", initiatives.join(", ")));
         }
-        let value = self.term.read_line("Iniciativa (slug nuevo o existente): ").unwrap_or_default().trim().to_owned();
+        let value = self
+            .term
+            .read_line_completing("Iniciativa (slug nuevo o existente): ", &initiatives)
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
         if value.is_empty() {
             return Err(ControllerError::InitiativeRequired);
         }
@@ -269,12 +320,12 @@ impl<T: Terminal> Controller<T> {
         let mut failed_message: Option<String> = None;
         let mut approval_token: Option<String> = None;
         loop {
-            let Some(line) = self.term.read_line("\n> ") else { return Ok(0) };
+            let Some(line) = self.term.read_line_completing("\n> ", &[]) else { return Ok(0) };
             let mut message = line.trim().to_owned();
             match message.as_str() {
                 "/quit" | "/exit" => return Ok(0),
                 "/help" => {
-                    self.say(crate::project_setup::HELP_TEXT);
+                    self.term.say_markdown(crate::project_setup::HELP_TEXT);
                     continue;
                 }
                 "/model" => {

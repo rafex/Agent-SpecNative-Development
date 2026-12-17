@@ -26,13 +26,21 @@ completarlo, o escribe uno nuevo. ASN busca slugs bajo `spec-native/specs/` y
 existente, ASN lo advierte y pide confirmación antes de crear una iniciativa
 distinta.
 
-En una terminal interactiva, edita la línea actual con las flechas
-izquierda/derecha y `Home`/`End` antes de enviarla.
+En una terminal interactiva, la línea se edita con las flechas, `Home`/`End` y
+los atajos habituales (`Ctrl-A`, `Ctrl-E`, `Ctrl-U`, `Ctrl-W`); las flechas
+arriba y abajo recorren lo escrito en la sesión y `Tab` completa los comandos `/`
+y, al elegir iniciativa, los slugs existentes (por prefijo o por letras en orden:
+`mapi` encuentra `migrar-api`). `Ctrl-C` descarta la línea y `Ctrl-D` cierra la
+entrada. Si `mdcat` está instalado, esta ayuda se muestra con formato.
 
-Cuando ASN tenga suficiente información, presentará una propuesta. Confirma
-sólo después de revisarla; responder sí la aplica y cualquier otra respuesta la
-rechaza sin modificar archivos. Una propuesta pendiente debe resolverse antes
-de enviar otro mensaje.
+Cuando ASN tenga suficiente información, presentará una propuesta. Si el
+documento ya existe, la propuesta cambia sólo una sección (la añade al final,
+la reemplaza o la elimina) y ASN conserva el resto; la revisión muestra sólo la
+sección afectada y avisa si un reemplazo la reduce mucho. Confirma sólo después
+de revisarla; responder sí la aplica y cualquier otra respuesta la rechaza sin
+modificar archivos. Si la propuesta elimina secciones, además hay que escribir
+`eliminar`. Una propuesta pendiente debe resolverse antes de enviar otro
+mensaje.
 
 Si se agotan los intentos del modelo, ASN mantiene abierta la sesión y conserva
 el mensaje fallido sólo en memoria durante esa sesión. Usa `/retry`, `/edit` o
@@ -41,10 +49,11 @@ evitar perder el contexto. Cada `/retry` ejecuta el límite normal de intentos.
 `/model` muestra el modelo cargado al iniciar; cambiar configuración requiere
 iniciar una sesión nueva.
 
-Si el MCP del proyecto no publica las herramientas `write_spec` o `write_tasks`,
-ASN usa su MCP incluido para aplicar únicamente la propuesta que confirmaste.
-La propuesta se conserva si la escritura o validación falla: `/approve` vuelve a
-intentarlo y `/reject` la descarta. El fallback no se expone al modelo.
+El modelo sólo usa herramientas de lectura del MCP de SpecNative. Para aplicar
+la propuesta que confirmaste, ASN abre el MCP con `--enable-write-tools` sólo
+para esa operación; esas herramientas nunca se ofrecen al modelo. La propuesta
+se conserva si la escritura o validación falla: `/approve` vuelve a intentarlo
+y `/reject` la descarta.
 
 Las plantillas se aplican únicamente con `/template <nombre>` y después de una
 confirmación explícita. Mencionarlas en una conversación normal no las ejecuta.
@@ -65,19 +74,18 @@ los temporales según su política. No registra headers de autenticación ni el
 token. `asn --test` no se incluye en este eval; `asn --test-mcp` sí genera
 un eval del ciclo de diagnóstico.
 
-GPT-OSS se detecta por el nombre del modelo, sin importar el proveedor. Groq
-GPT-OSS usa una acción JSON estricta y despacho local porque Groq no permite
-combinar Structured Outputs estrictos y tools nativas en una petición. Otros
-endpoints GPT-OSS siguen usando tool calling nativo. En Groq ASN manda
-`include_reasoning=false` sólo para GPT-OSS y `service_tier=auto` para cualquier
-modelo Groq; las opciones válidas se configuran en `[agent].service_tier`.
-SQLite registra tokens cacheados si el proveedor los devuelve. `asn --test`
-comprueba tool calling antes de iniciar.
+Todos los proveedores usan tool calling nativo. GPT-OSS se detecta por el nombre
+del modelo; en Groq ASN manda `include_reasoning=false` sólo para GPT-OSS y
+`service_tier=auto` para cualquier modelo Groq (las opciones válidas se
+configuran en `[agent].service_tier`). Un límite de velocidad (HTTP 429) se
+reintenta hasta tres veces respetando `retry-after`. SQLite registra tokens
+cacheados si el proveedor los devuelve. `asn --test` comprueba tool calling
+antes de iniciar.
 
 `asn --test-mcp --repo .` valida también el ciclo completo con el servidor
-MCP configurado. Registra el catálogo real de 20 tools MCP de solo lectura,
-`propose_change` (colector local sin escritura) y `final_answer`; el flujo de
-prueba sólo ejecuta `status` y `final_answer`. Hace llamadas reales al modelo,
+MCP configurado. Ofrece al modelo el catálogo real de herramientas MCP de sólo
+lectura; la prueba pide que llame a `status` y que continúe con la respuesta.
+Hace llamadas reales al modelo,
 puede consumir cuota y muestra la etapa del error, el número de peticiones y la
 ruta del eval temporal. Si un proveedor OpenAI-compatible devuelve una
 respuesta vacía, ASN repite el mismo paso hasta 12 llamadas totales, sin

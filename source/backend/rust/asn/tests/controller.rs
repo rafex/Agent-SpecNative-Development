@@ -177,6 +177,20 @@ async fn choosing_an_initiative_handles_new_existing_and_similar_names() {
 }
 
 #[tokio::test]
+async fn existing_initiatives_are_offered_for_completion_and_help_is_markdown() {
+    let mut h = Harness::new(&["api", "/help", "/quit"], &["portal-wifi", "api-pagos"]).await;
+    let chosen = h.controller.choose_initiative().unwrap();
+    assert_eq!(chosen, "api");
+    assert_eq!(h.controller.terminal().offered[0], ["api-pagos", "portal-wifi"]);
+
+    let mut h = Harness::new(&["/help", "/quit"], &[]).await;
+    assert_eq!(h.run(vec![], Some("demo"), false).await.unwrap(), 0);
+    let terminal = h.controller.terminal();
+    assert_eq!(terminal.markdown, [asn::project_setup::HELP_TEXT]);
+    assert!(terminal.offered.iter().all(Vec::is_empty), "la línea de conversación sólo completa comandos /");
+}
+
+#[tokio::test]
 async fn the_initiative_prompt_is_used_when_none_is_given() {
     let mut h = Harness::new(&["demo", "/quit"], &[]).await;
     assert_eq!(h.run(vec![], None, false).await.unwrap(), 0);
