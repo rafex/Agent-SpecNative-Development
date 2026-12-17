@@ -40,15 +40,15 @@ nav:
   - Desarrollo: development.md
   - Referencia:
       - CLI y configuración: man_asn.md
-      - Setup: man_setup.md
       - Ejecutar: man_run.md
       - Modo por bloques: man_batch.md
       - Instalar: man_install.md
       - Construir: man_build.md
       - Pruebas: man_test.md
-      - Compilar: man_compile.md
       - Validar: man_check.md
       - Limpiar: man_clean.md
+      - Imagen de CI: man_image.md
+      - CI en contenedor: man_ci.md
       - Ayuda: man_help.md
       - Manuales: man_man.md
       - Tarea predeterminada: man_default.md

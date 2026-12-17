@@ -3,6 +3,7 @@
 resolve_log_file() {
     local requested="$1"
     local project_name="$2"
+    local script_name="${3:-asn}"
     local timestamp
 
     if [[ -n "$requested" ]]; then
@@ -13,7 +14,7 @@ resolve_log_file() {
     fi
 
     timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
-    requested="${TMPDIR:-/tmp}/$project_name/log-pilot-$timestamp.log"
+    requested="${TMPDIR:-/tmp}/$project_name/log-$script_name-$timestamp.log"
     mkdir -p "$(dirname "$requested")"
     printf '%s\n' "$requested"
 }

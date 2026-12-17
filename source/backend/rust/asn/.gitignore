@@ -1,0 +1,8 @@
+# .gitignore — backend Rust (Cargo). Plantilla: ether-rules gitignore/.gitignore.rust.tmpl
+# Cargo.lock SÍ se versiona: asn es una aplicación binaria.
+
+# Build
+target/
+
+# Backups
+*.rs.bk

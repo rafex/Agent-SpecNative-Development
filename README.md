@@ -1,21 +1,23 @@
 # Agent-SpecNative-Development
 
-Piloto local de un agente interactivo para definir iniciativas SpecNative.
+Agente interactivo local para definir iniciativas SpecNative.
 
-## Desarrollo del piloto
+## Desarrollo
 
 ```bash
-make setup
 make check
+make install
 ```
 
-El piloto usa `smolagents` y el MCP local por stdio. Sus documentos de diseño
-permanecen en el repositorio del proyecto que se pasa con `--repo`.
+ASN está escrito en Rust (`source/backend/rust/asn/`, con Rig y rmcp) y usa el
+MCP de SpecNative por stdio. Sus documentos de diseño permanecen en el
+repositorio del proyecto que se pasa con `--repo`. El piloto Python se retiró
+(DEC-0009).
 
 ## Comando `asn`
 
-La interfaz principal es `asn` (Agent Spec Native). `make setup` sólo prepara
-el entorno de desarrollo; `make install` instala los comandos ejecutables:
+La interfaz principal es `asn` (Agent Spec Native). `make install` compila e
+instala los ejecutables en `~/.cargo/bin`:
 
 ```bash
 make install
@@ -23,10 +25,8 @@ cd /ruta/al/proyecto
 asn
 ```
 
-Una instalación de usuario usa `~/.local/bin`; con privilegios usa
-`/usr/local/bin`. Si `~/.local/bin` no está en `PATH`, ejecuta `uv tool
-update-shell` o añádelo manualmente. ASN instala `asn`, `asn-mcp` y
-`asn-agent-mcp`.
+Se instalan `asn`, `specnative-agent` (nombre anterior), `asn-mcp` y
+`asn-agent-mcp`. `~/.cargo/bin` debe estar en el `PATH`.
 
 Para preparar un proyecto sin modificar su `Justfile`:
 
@@ -39,18 +39,17 @@ Claude y OpenCode. El agente usa primero `asn-agent-mcp`; `asn-mcp` queda para
 diagnóstico y operaciones avanzadas. Ambos buscan primero
 `.specnative/specnative_mcp.py` en el proyecto y sus padres.
 
-Cuando no hay un MCP local, ASN actualiza la copia remota fuera del entorno de
-`uv`: primero consulta el último release y verifica su SHA-256, después intenta
-clonar el repositorio y finalmente usa la versión interna. La copia remota se
-guarda en `${XDG_CACHE_HOME:-~/.cache}/asn/mcp` durante 24 horas. Se puede
-controlar con:
+ASN no incluye servidor MCP propio: usa el del framework. Orden de búsqueda:
+`--mcp-python`/`--mcp-script`, el `.specnative/specnative_mcp.py` del proyecto y
+el **MCP global** que instala el framework una vez por usuario
+(`python3 install.py --global`, queda en
+`${XDG_DATA_HOME:-~/.local/share}/specnative`). Si no hay ninguno, `asn-mcp`
+descarga el MCP del último release verificando su SHA-256 y lo cachea en
+`~/.cache/asn/mcp` (con un `git clone` y la última copia cacheada como
+respaldo); si tampoco puede, explica cómo instalar el global. Para
+guardar los cambios aprobados ASN necesita un framework con herramientas de
+escritura (`--enable-write-tools`); con uno más antiguo avisa y dice cómo
+actualizarlo.
 
-```bash
-SPECNATIVE_MCP_UPDATE=never asn-mcp --repo .
-SPECNATIVE_MCP_UPDATE=force asn-mcp --repo .
-SPECNATIVE_MCP_CACHE_TTL=3600 asn-mcp --repo .
-```
-
-Para generar wheel y sdist usa `make build`; internamente ejecuta `uv build`.
 Los clientes con skills usan `asn-mcp --repo .` directamente y no requieren
 `Justfile`.

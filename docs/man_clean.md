@@ -1,13 +1,13 @@
 ---
 title: clean
-description: Limpia caches generadas por las herramientas del piloto.
+description: Limpia los artefactos de compilación de ASN.
 tags: [referencia, asn, desarrollo]
 ---
 
 # clean
 
-Elimina únicamente caches generadas (`__pycache__`, `.pytest_cache` y `.pyc`).
-No elimina el entorno virtual ni archivos fuente.
+Ejecuta `cargo clean` sobre el crate: elimina `source/backend/rust/asn/target/`.
+No toca el historial ni la configuración de ASN.
 
 ```bash
 make clean

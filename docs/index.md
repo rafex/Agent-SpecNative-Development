@@ -17,8 +17,8 @@ las specs, tareas ni decisiones versionadas.
   abre tu primera sesión.
 - [Guía de uso](using-agent.md): trabaja con el agente desde CLI o MCP y revisa
   propuestas antes de aplicarlas.
-- [Desarrollo](development.md): prepara el entorno del proyecto, cambia el
-  piloto y valida tus cambios.
+- [Desarrollo](development.md): prepara el entorno del proyecto, cambia ASN y
+  valida tus cambios.
 
 ## Manuales de comandos
 

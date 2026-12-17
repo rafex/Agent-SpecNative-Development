@@ -1,9 +1,5 @@
 # SpecNative — venv is generated; do not commit
 .specnative/.venv/
-pilot/.venv/
-pilot/.specnative/
-pilot/build/
-pilot/dist/
 
 # Python bytecode is generated locally
 __pycache__/
@@ -15,6 +11,7 @@ __pycache__/
 # Local ASN conversation memory and call metadata are private repository state
 .specnative/agent/sessions/
 .specnative/agent/memory.sqlite3*
+.specnative/agent/index.sqlite3*
 
 # MkDocs output is generated locally and in CI
 /site/

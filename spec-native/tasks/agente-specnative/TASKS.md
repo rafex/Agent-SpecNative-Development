@@ -30,22 +30,27 @@ completion_evidence = ["pytest -q pilot/tests: 6 passed; compileall de pilot/src
 
 Documentar y probar el contrato mínimo del agente, distinguiendo modo de descubrimiento de la orden explícita de aplicar una plantilla.
 
-### TASK-AGENTE-SPECNATIV-0002 - Implementar núcleo ligero en Rust
+### TASK-AGENTE-SPECNATIV-0002 - Crear el crate Rust de ASN con Rig y rmcp
+
+> **Update 2026-12-16T01:56:48Z:** Alcance: andamiaje del crate, helpers y ciclo Rig verificado con modelo simulado.
+
+> **Update 2026-12-15:** Alcance reemplazado por DEC-0007: el crate vive en `source/backend/rust/asn/` (regla 09 de ether-rules) y usa Rig como capa LLM; se retira "sin framework de agentes pesado".
 
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0002"
-title = "Implementar núcleo ligero en Rust"
-state = "todo"
+title = "Crear el crate Rust de ASN con Rig y rmcp"
+state = "done"
 priority = "p0"
 owner = "rafex"
-labels = []
+labels = ["rust", "rig", "rmcp"]
 dependencies = ["TASK-AGENTE-SPECNATIV-0001"]
-expected_files = ["Cargo.toml", "src/"]
-close_criteria = "El binario compila, inicia por stdio y sus interfaces permiten sustituir el proveedor de modelo."
-validation = ["cargo test", "cargo build"]
+expected_files = ["source/backend/rust/asn/Cargo.toml", "source/backend/rust/asn/src/", "helpers/shell/rust.sh", "helpers/mk/rust.mk"]
+close_criteria = "El binario asn compila con Rig y rmcp, se construye con make rust-build, y sus puertos (modelo, MCP, almacenamiento) permiten sustituir cada adaptador."
+validation = ["make rust-build", "make rust-test", "make rust-lint"]
+completion_evidence = ["make rust-check pasa: 4 pruebas (intent, templates, propose_change y una de integración donde un agente Rig con modelo simulado llama a propose_change y cierra con texto), compilación bloqueada y git diff --check. Crate en source/backend/rust/asn con rig-core/rig-agent/rig-rmcp =0.47.2 y rmcp 3. make man TARGET=rust-build muestra el manual. NO verificado: make rust-lint y make rust-format fallan de forma explícita porque clippy y rustfmt no están instalados en esta toolchain; rmcp sólo está enlazado, su uso real llega en TASK-AGENTE-SPECNATIV-0031."]
 ```
 
-Crear el binario Rust y sus interfaces pequeñas para conversación, configuración y transporte stdio/JSON, sin base de datos ni framework de agentes pesado.
+Crear el crate `asn` en `source/backend/rust/asn/` con Rig para la capa LLM y rmcp para MCP, y conectarlo a Makefile/Justfile mediante `helpers/shell/rust.sh` (regla 01). Define los puertos que el resto de la migración implementa.
 
 ### TASK-AGENTE-SPECNATIV-0003 - Integrar el adaptador MCP de SpecNative
 
@@ -582,3 +587,273 @@ validation = ["Añadir prueba con dos AgentSession independientes en un mismo pr
 ```
 
 La búsqueda semántica queda opcional cuando el proveedor configurado carece de endpoint/modelo de embeddings. Emitir el aviso de degradación una sola vez durante el proceso, aunque se inicien varias sesiones ASN, y conservar el historial SQLite sin mensajes repetitivos.
+
+### TASK-AGENTE-SPECNATIV-0030 - Rust: configuración y secretos (TOML, SOPS/age, gopass)
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0030"
+title = "Rust: configuración y secretos (TOML, SOPS/age, gopass)"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "asn lee la misma agent.toml y los mismos archivos de secretos que el piloto y nunca escribe la API key en claro."
+validation = ["make rust-check", "cargo test --test secrets_real"]
+completion_evidence = ["make rust-check pasa. src/config.rs (13 pruebas, portadas de test_config.py más precedencia global/proyecto/entorno y paths), src/secrets.rs (12 pruebas, portadas de test_secrets.py con un ejecutor falso) y src/secret_setup.rs (14 pruebas: auth global y de proyecto, confirmación de reemplazo, herramientas faltantes, init sops/gopass, edición de agent.toml que conserva comentarios y otras tablas). tests/secrets_real.rs usa sops y age reales en un HOME aislado (no toca ~/.age/asn-key.txt): asn cifra la API key con authenticate, la resuelve con resolve_credentials, el archivo no contiene la clave en claro, y el piloto Python (specnative_pilot.secrets) descifra el mismo archivo y lee el mismo agent.toml, con el mismo resultado. NO incluido: los comandos asn --auth y asn secrets init como CLI (TASK-AGENTE-SPECNATIV-0033; aquí están las funciones y TerminalPrompter). Cambios de diseño: backend y service_tier son enums, el MCP explícito es un par McpRuntime (python y script siempre juntos) y effective_reasoning_effort ya no recibe api_base, que el piloto ignoraba."]
+```
+
+Portar config.py, secrets.py y secret_setup.py: resolución de modelo/endpoint/API key por entorno, proyecto y global; descifrado SOPS en memoria; asn --auth y asn secrets init.
+
+### TASK-AGENTE-SPECNATIV-0031 - Rust: cliente MCP con rmcp y descubrimiento del MCP global
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0031"
+title = "Rust: cliente MCP con rmcp y descubrimiento del MCP global"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "Una prueba de integración levanta el MCP real contra un repo temporal, lista las 21 tools de lectura y ejecuta status."
+validation = ["cargo test mcp", "cargo test --test mcp_real"]
+completion_evidence = ["make rust-check pasa con 23 pruebas. tests/mcp_real.rs levanta el MCP real del framework (Python del venv del repo + tools/specnative_mcp.py) contra un repo temporal: el handshake de rmcp funciona, el modelo ve las 21 herramientas del catálogo de lectura y ninguna write_*, status responde, y una escritura aprobada (write_spec) pasa por un segundo servidor con --enable-write-tools y crea el archivo. tests/mcp_client.rs cubre con un servidor falso en memoria los 7 casos de tests/test_mcp.py del piloto (servidor de escritura sólo si falta, reutilización, error de capacidad, operaciones no declaradas, el modelo no ve escritura). tests/discovery_parity.rs compara la ruta global con install.py del framework. NO incluido: el tercer escalón del lanzador (release descargado con SHA-256), movido a TASK-AGENTE-SPECNATIV-0037; asn --test-mcp depende del agente y la CLI (0032/0033). Sin MCP local ni global, asn falla con las instrucciones de instalación. Los scripts de proyecto usan el venv .specnative/.venv o python3 del PATH, que debe tener la librería mcp."]
+```
+
+Portar mcp.py, mcp_discovery.py y mcp_launcher.py: cliente stdio con rmcp, catálogo de lectura (READ_ONLY_TOOLS), llamadas de aprobación con escritura habilitada y fallback al MCP global (DEC-0006).
+
+### TASK-AGENTE-SPECNATIV-0032 - Rust: agente Rig con propose_change y adaptador de proveedor
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0032"
+title = "Rust: agente Rig con propose_change y adaptador de proveedor"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "El agente completa idea->preguntas->propuesta contra un proveedor simulado y contra un endpoint real; propose_change nunca escribe archivos."
+validation = ["make rust-check", "cargo test --test agent_model --test provider_http"]
+completion_evidence = ["make rust-check pasa (66 pruebas unitarias + integración). src/model/: ModelProfile (detección de Groq por anfitrión exacto, GPT-OSS, parámetros service_tier/include_reasoning/reasoning_effort, tope inicial 1024 tokens solo en GPT-OSS sobre Groq), build_model/build_from_credentials (cliente OpenAI-compatible de Rig, dialecto Groq) y EmptyOutputRetry, un AgentHook de Rig que reintenta respuestas vacías: hasta 12 llamadas, espera 250 ms a 2 s, tope de tokens que se duplica con finish_reason=length hasta 65536, reasoning_effort=low e instrucción de corrección en los reintentos, error tipado EmptyModelOutputError. src/agent/: prompts (SYSTEM_INSTRUCTIONS, refuerzo GPT-OSS, saneamiento de login real, recuerdos) y SpecNativeAgent::run_turn con herramientas MCP de lectura + propose_change, max_steps como límite de turnos y memoria de conversación de Rig: un turno fallido no guarda nada y las propuestas se descartan. src/provider_check.rs: asn --test y asn models con el cliente HTTP de Rig (sin curl; el token va en cabecera, nunca en argv; sin seguir redirecciones; resumen y errores con token oculto). tests/agent_model.rs (9) con MockCompletionModel y tests/provider_http.rs (8) contra un servidor HTTP local que comprueba ruta, cabeceras y cuerpo reales, incluido el cliente de Rig del agente. NO verificado: un endpoint real (sin credenciales en pruebas; no se usó la clave del usuario) ni el comando asn --test como CLI, que pasan a TASK-AGENTE-SPECNATIV-0033 (su validación ahora lo exige). Diferencias de diseño: no se portan el sobre JSON de acción de Groq ni final_answer ni la normalización del pseudo-tool json, que eran específicos de smolagents; en Rig la respuesta de texto es la final y un pseudo-tool desconocido llegaría como error de herramienta, a confirmar con una clave real."]
+```
+
+Portar agent.py y model.py: Agent de Rig con tools de lectura MCP y propose_change (colector local), prompts, reintentos y normalización de Groq/GPT-OSS como adaptador sobre Rig, límite de max_steps y diagnósticos asn --test.
+
+### TASK-AGENTE-SPECNATIV-0033 - Rust: sesión, controlador y CLI asn
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0033"
+title = "Rust: sesión, controlador y CLI asn"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "asn --repo . reproduce el flujo del piloto de punta a punta, con confirmación obligatoria antes de cualquier escritura."
+validation = ["make rust-check", "cargo test --test session --test controller --test cli --test cli_real"]
+completion_evidence = ["make rust-check pasa (78 pruebas unitarias + 12 suites de integración). Módulos nuevos: src/failure_log.rs (JSONL privado 0600/0700, rotación 10 MiB x5, directorios de respaldo /var/log/asn, estado del usuario y /tmp/asn, saneo de tokens/Bearer/URLs; 5 pruebas), src/project_setup.rs (asn setup para codex, claude y opencode con skill y servidores MCP, sin sobrescribir configuración ajena, escritura todo-o-nada, orden de claves JSON conservado; 6 pruebas), src/history.rs (puerto History con NullHistory), src/session.rs (AgentSession: contexto completo si existe SPEC.md, /template, propuestas con token de 256 bits, nada se escribe sin approve con el token, una escritura fallida deja la propuesta pendiente; slug de iniciativa sin separadores de ruta; tests/session.rs, 8 pruebas con MCP falso), src/mcp_check.rs (--test-mcp; tests/mcp_check.rs, 4), src/controller.rs (elección de iniciativa con coincidencias a un carácter, /help /model /quit /approve /reject /retry /edit /skip, confirmación [s/N] antes de aprobar, registro de fallas sin credenciales; tests/controller.rs, 9), src/cli.rs y src/main.rs (reemplazan el placeholder: asn [--repo --initiative --config --question-mode --mcp-python/--mcp-script --secrets-*], --auth, --test, --test-mcp, setup, secrets init, models; el preflight siempre corre; tests/cli.rs, 8). tests/cli_real.rs ejecuta la CLI contra el MCP real del framework y un proveedor HTTP local: el preflight pasa con 'Validation passed', el modelo recibe el catálogo de lectura real más propose_change y ninguna herramienta de escritura, y --test-mcp completa el ciclo modelo-status-modelo. El binario compilado responde a --version y a asn setup. NO incluido: asn history, asn index y --test-embeddings dependen de la memoria SQLite y salen con un aviso que cita TASK-AGENTE-SPECNATIV-0034; SessionManager pasó a la 0035, que es la única que lo usa; sin autocompletado ni edición de línea de prompt_toolkit ni render con mdcat de /help; no se probó una aprobación con escritura real contra el MCP del framework (las escrituras se verifican con un MCP falso) ni un endpoint real. Esos puntos quedaron en las tareas 0034, 0035 y 0036."]
+```
+
+Portar session.py, controller.py, intent.py, cli.py, project_setup.py y failure_log.py: sesión con aprobación por token, /template, elección de iniciativa, confirmación antes de escribir, asn setup y registro de fallas.
+
+### TASK-AGENTE-SPECNATIV-0034 - Rust: memoria SQLite, índice y búsqueda vectorial
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0034"
+title = "Rust: memoria SQLite, índice y búsqueda vectorial"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "Rust abre memory.sqlite3 e index.sqlite3 existentes sin migrar datos y asn history list/export/clear dan el mismo resultado que el piloto."
+validation = ["make rust-check", "ASN_TEST_PYTHON_VEC=<python con sqlite_vec 0.1.9> cargo test --test pilot_memory_parity"]
+completion_evidence = ["make rust-check pasa: 192 pruebas (111 unitarias y 17 suites de integración), con ASN_TEST_PYTHON_VEC apuntando a un Python con sqlite-vec 0.1.9 para las dos pruebas de paridad vectorial (sin esa variable se omiten). Módulos nuevos: src/database.rs (migrador del contrato DEC-0003: nombres NNNN_nombre.sql, rechazo de bases con versión mayor, adopción de bases heredadas con ALTER TABLE ADD COLUMN, transacción por migración, describe_schema; los .sql del piloto se embeben con include_str! y una prueba falla si aparece una migración sin embeber; el esquema que produce es idéntico, carácter por carácter, al que publica docs/sqlite-contract.md para memory e index), src/sqlite_ext.rs (registro de sqlite-vec 0.1.9 enlazado estáticamente: único módulo con unsafe; el lint del crate pasó de forbid a deny, cualquier otro unsafe sigue siendo un error), src/vectors.rs, src/chunks.rs (port de chunks.py: cortes por caracteres, bloques de código, splitlines de Python; los valores esperados se contrastaron con el piloto), src/project_index.rs (build atómico con archivo .building, source_hash idéntico al del piloto gracias a una serialización JSON equivalente a json.dumps(sort_keys=True, ensure_ascii=False), rutas fuera del repositorio ignoradas incluso con enlaces simbólicos), src/project_search.rs (fts_query y bm25 con los mismos pesos), src/history_store.rs (turnos, llamadas, list_records, export_jsonl, clear, importación del JSONL heredado), src/history_vectors.rs (reindexación en segundo plano con flock, recuerdo con la iniciativa actual primero, degradación con mensajes del piloto), src/embeddings.rs (cliente HTTP compatible con OpenAI, check_embeddings), src/model/calls.rs (CallRecorder: cada llamada de chat queda en el historial con duración, motivo de fin y tokens; las ejecuciones fallidas se anotan como PromptError) y src/memory_commands.rs (asn history list|export|clear, asn index build|status|search). asn --test-embeddings y la sesión usan el perfil de embeddings sólo si fue validado. Las opciones --repo, --mcp-*, --config, --question-mode, --initiative y --secrets-backend se aceptan ya en cualquier posición, como en el piloto. Paridad medida contra el piloto: sobre dos copias del repositorio, el índice de Rust y el de Python son idénticos en las 8 tablas, el esquema, user_version y las búsquedas FTS (4 specs, 59 tareas, 42 dependencias, 7 decisiones, 61 enlaces, 398 fragmentos; mismo source_hash), asn index status de cada lado reconoce como al día el índice del otro, la búsqueda da la misma salida en 4 consultas, y un documento declarado editado deja el índice desactualizado en ambos; sobre una copia de la base memory.sqlite3 heredada del autor (user_version 0, calls con 9 columnas) la adopción deja el mismo esquema y las mismas 26 filas, asn history export coincide byte a byte y history clear deja la misma base. Rust lee las tablas vec0 que escribió Python y Python las que escribió Rust sin recalcular ningún vector. tests/cli_real.rs añade dos pruebas con el MCP real del framework sobre copias temporales: construir, consultar el estado, buscar y detectar un documento editado; y una conversación que deja el turno y la llamada al modelo (con tokens) en el historial. NO verificado: un endpoint de embeddings real con éxito (el llama.cpp local del autor responde 501 porque no se inició con --embeddings; sólo se comprobó el camino de error), dos procesos asn reindexando a la vez (el flock existe pero no tiene prueba), clippy y rustfmt (no instalados), y la suite pytest del piloto. Diferencia aceptada: el piloto muestra «No se pudo cargar sqlite-vec» si su venv no tiene sqlite_vec; en Rust la extensión va enlazada y ese aviso no aparece nunca."]
+```
+
+Portar history.py, database.py, project_index.py, project_search.py, chunks.py y vectors.py usando los .sql compartidos y el contrato de DEC-0003/DEC-0004; cargar sqlite-vec desde Rust con aviso si falla. Implementar el puerto `History` (src/history.rs, hoy `NullHistory`) y los comandos de la CLI que la 0033 dejó con un aviso explícito: `asn history list|export|clear`, `asn index build|status|search` y `asn --test-embeddings`, además de la configuración de embeddings de la sesión.
+
+### TASK-AGENTE-SPECNATIV-0035 - Rust: servidor asn-agent-mcp con rmcp
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0035"
+title = "Rust: servidor asn-agent-mcp con rmcp"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "OpenCode, Codex y Claude usan asn-agent-mcp en Rust con el mismo contrato de las seis tools."
+validation = ["cargo test agent_mcp", "handshake MCP real"]
+completion_evidence = ["make rust-check pasa (244 pruebas, 0 avisos, git diff --check limpio, specnative validate OK). src/session_manager.rs porta el SessionManager del piloto con el mismo mapa de estados: ready (con model y eval_log), credentials_missing, credentials_error, initiative_required (con la lista de list_specs), preflight_failed (el validate del framework no empieza con «Validation passed»; la conexión interna se cierra y no queda sesión) y error; una sesión desconocida da status error «Sesión inexistente.» y los fallos se registran con las operaciones agent_mcp_start/credentials/preflight/message/status/approve/reject/close, sin la clave. src/agent_mcp_server.rs sirve con rmcp (macros tool_router/tool_handler) las seis herramientas agent_session_start/message/status/approve/reject/close con las mismas instrucciones y los mismos campos requeridos del piloto, y los argumentos --repo --config --mcp-python/--mcp-script (juntos) --secrets-backend --secrets-file --gopass-file --transport --port; el binario asn-agent-mcp no escribe nada en stdout (es el protocolo) y los fallos de arranque van al registro de fallos y a stderr. El historial se extrajo de cli.rs a src/history_setup.rs para compartirlo con la CLI sin cambiar su comportamiento. Pruebas: tests/session_manager.rs (11, con el MCP falso), tests/agent_mcp_server.rs (cliente rmcp en memoria: seis herramientas, esquemas, sesión completa con aprobación por token, error de herramienta; el ejecutable real por stdio: handshake, credentials_missing y su registro en archivo, rechazo de sse, flags emparejados; y de punta a punta con el MCP real del framework y un proveedor HTTP local: initiative_required, ready con eval_log en TMPDIR, un mensaje, close). Diferencias con el piloto: el transporte sse no existe en Rust y se rechaza con código 2 y un mensaje claro; un error del modelo en agent_session_message sale como error de herramienta MCP (el piloto lo levantaba) y un fallo de escritura al aprobar sale como status error. No se ejecutó contra un cliente real (OpenCode, Codex, Claude): quedan por instalar los binarios nuevos (el asn-agent-mcp del piloto, en ~/.local/bin, tapa al de Rust en el PATH)."]
+```
+
+Portar agent_mcp_server.py: herramientas agent_session_start/message/status/approve/reject/close sobre rmcp, con el mismo contrato JSON. Incluye el `SessionManager` de session.py (start con estados credentials_missing, credentials_error, initiative_required, preflight_failed y error; get; close), que la 0033 no portó porque sólo lo usa este servidor. `AgentSession` y `SessionResponse` (serializable al contrato JSON) ya existen en src/session.rs.
+
+### TASK-AGENTE-SPECNATIV-0036 - Rust: paridad, empaquetado y retiro del piloto Python
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0036"
+title = "Rust: paridad, empaquetado y retiro del piloto Python"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
+expected_files = []
+close_criteria = "Los escenarios del piloto pasan en Rust, el CI construye el binario y pilot/ queda archivado o eliminado con una decisión registrada."
+validation = ["make rust-check", "specnative validate", "asn --test y asn --test-mcp contra un endpoint real"]
+completion_evidence = ["make check (host, con MCP real y sqlite_vec en Python) y make ci (Podman, rust:1.99.1: rustfmt --check, clippy -D warnings y pruebas) pasan con 242 pruebas; specnative validate y make docs pasan. CI (regla 06): Containerfile.ci, helpers/shell/container.sh, make/just image y ci, y .github/workflows/ci.yml que sólo invoca make ci (aún no se ha ejecutado en GitHub: corre en pull_request y en main). Paridad: auditoría pilot vs Rust (flags, comandos de sesión, configuración, secretos, historial, índice, vectores, setup, logs) y cierre de los huecos en 0035 y 0038–0041; asn --test, --test-mcp y conversaciones reales contra Groq (openai/gpt-oss-120b) pasaron; los binarios instalados con cargo install usan el MCP global v0.11.0 sin flags. La suite pytest del piloto pasó 247/247 en un entorno completo antes de retirarlo. Retiro (DEC-0009): pilot/ eliminado; los .sql en source/backend/rust/asn/resources/sql; tareas genéricas de make/just delegan en rust.sh; docs (README, development, getting-started, man_*, sqlite-contract, using-agent, history-and-sqlite), COMMANDS.md, STACK.md, ROADMAP.md y artefactos de las specs actualizados. DEC-0008 registra la excepción unsafe de sqlite-vec. Pendiente en tareas nuevas: edición de línea/autocompletado y la respuesta del modelo en el fallo de --test-mcp. Con un 12 KB SPEC, GPT-OSS en Groq truncó las propuestas de documento entero: la solución es la 0042."]
+```
+
+Comparar el piloto y el binario con los mismos escenarios, añadir cargo al CI (regla 06), actualizar COMMANDS.md, STACK.md y docs, y retirar pilot/ cuando haya paridad. Antes de retirar el piloto: ejecutar `asn --test`, `asn --test-mcp` y una conversación contra un endpoint real (ninguna prueba de la 0032 ni de la 0033 lo hizo; usaron un proveedor HTTP local), confirmar cómo se comporta GPT-OSS en Groq con un pseudo-tool desconocido y decidir si se añade edición de línea (el piloto usaba prompt_toolkit con autocompletado de iniciativas y mdcat para /help). Contra el llama.cpp local del autor (Qwen2.5-0.5B, contexto de 4096 tokens) `asn --test` pasó 3 de 3 y `asn --test-mcp` falló en «continuación tras MCP» sin que el error diga qué respondió el modelo: conviene incluir el texto recibido (truncado y saneado) en ese mensaje. Una conversación completa con el contexto de este repositorio no cabe en 4096 tokens (la petición pesa 5847): hay que probar con un servidor de contexto mayor o con un repositorio pequeño. El MCP de SpecNative se descubre en este orden: --mcp-python/--mcp-script, .specnative/specnative_mcp.py, el global de install.py --global y, sólo en el piloto, la descarga verificada de un release (TASK-AGENTE-SPECNATIV-0037); en la máquina del autor no existen los dos primeros, de modo que `asn` de Rust necesita esos flags hasta que exista la 0037.
+
+### TASK-AGENTE-SPECNATIV-0037 - Rust: proveedor remoto del MCP (release verificado, caché y fallback Git)
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0037"
+title = "Rust: proveedor remoto del MCP (release verificado, caché y fallback Git)"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0031"]
+expected_files = []
+close_criteria = "Sin MCP local ni global, asn obtiene un MCP verificado por SHA-256, lo cachea y lo reutiliza hasta que expira; ante fallo de red usa la copia cacheada."
+validation = ["cargo test provider", "asn --test-mcp --repo ."]
+completion_evidence = ["make ci (rustfmt, clippy -D warnings, pruebas en Podman, sin MCP global) y cargo test pasan con 272 pruebas. src/mcp/provider.rs porta mcp_provider.py del piloto: release latest de GitHub con digest SHA-256 obligatorio, caché XDG ($XDG_CACHE_HOME/asn/mcp o SPECNATIVE_MCP_CACHE_DIR) escrita de forma atómica con metadata.json y verificada al leerla, SPECNATIVE_MCP_UPDATE=auto|never|force, SPECNATIVE_MCP_CACHE_TTL (24 h), fallback a git clone --depth 1 de main y a la última copia cacheada. Lo usan asn (ProcessConnector), asn-mcp y asn-agent-mcp cuando no hay MCP indicado, del proyecto ni global. Diferencia con el piloto: el piloto ejecutaba la copia con su propio Python (que tenía mcp); el binario usa .venv/bin/python3 de la caché o python3 y comprueba antes que importe mcp.server.fastmcp, explicando cómo crear el venv si no. tests/mcp_provider.rs (7) contra un servidor HTTP local y un repositorio Git local: descarga verificada y reutilizada, force, digest incorrecto sin escritura, caché caducada usada sin red, never sin red, clon Git sin restos, Python sin mcp, y asn-mcp lanzando la copia cacheada. Una sonda temporal confirmó que ninguna prueba contacta con GitHub. Real: con XDG_DATA_HOME vacío (sin MCP global) y --repo . (sin MCP de proyecto), asn --test-mcp descargó v0.11.0 con digest 8497b2f6… idéntico al global; sin mcp en python3 mostró las instrucciones; con un venv con mcp pasó contra Groq (openai/gpt-oss-120b, 2 peticiones) dos veces, la segunda reutilizando la caché."]
+```
+
+Portar mcp_provider.py: descargar specnative_mcp.py del último release con verificación SHA-256, caché XDG con TTL (SPECNATIVE_MCP_UPDATE=auto|never|force, SPECNATIVE_MCP_CACHE_TTL), fallback a git clone y a la última copia cacheada. Es el tercer escalón de resolve_command, tras el MCP del proyecto y el global.
+
+### TASK-AGENTE-SPECNATIV-0038 - Rust: reintentar los errores de límite de velocidad del proveedor
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0038"
+title = "Rust: reintentar los errores de límite de velocidad del proveedor"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
+expected_files = []
+close_criteria = "Un 429 seguido de un 200 produce una respuesta sin intervención del usuario; tras 3 intentos fallidos el error llega al usuario sin filtrar credenciales; la espera respeta retry-after con un tope."
+validation = ["make rust-check", "prueba contra un servidor local que responde 429 y luego 200"]
+completion_evidence = ["make rust-check pasa (215 pruebas). src/model/rate_limit.rs decide con el error de Rig: sólo un 429 que Rig marca reintentable (un cupo agotado no lo es) se reintenta; la espera es la que pide el proveedor (retry-after o «try again in Ns») más 1 s, 60 s duplicándose si no pide nada, con 3 intentos en total como smolagents; si pide más de 120 s no se espera y el error lo dice con /retry. SpecNativeAgent::run_task repite el turno entero (un turno fallido no deja nada en la conversación, probado), avisa por stderr antes de cada espera y anota cada intento fallido como RateLimitError en el historial. 6 pruebas unitarias y 4 de extremo a extremo con el servidor HTTP falso (tests/provider_http.rs): 429 y luego 200 produce la respuesta con 2 peticiones y el aviso; tres 429 llegan al usuario sin la clave; 6m0s no se espera ni se reintenta; un 401 no se reintenta. Antes del cambio se comprobó con un servidor local que el Rust hacía una sola petición ante un 429. Sobre max_completion_tokens: Rig envía max_tokens, la forma que aceptan todos los gateways compatibles, así que el rechazo del que el piloto se recuperaba no se produce y no hace falta el fallback. NO verificado: un 429 real de Groq (no se pudo provocar sin gastar el cupo del autor)."]
+```
+
+El piloto reintenta hasta 3 veces los errores 429 (smolagents: espera base de 60 s, base exponencial 2, con jitter). El binario de Rust hace una sola petición y el turno falla; se comprobó con un servidor local que respondía 429 y luego 200. Añadir a la política de reintentos del modelo una espera que respete `retry-after` (o la sugerencia «try again in Ns» del cuerpo) con tope, un máximo de 3 intentos, y que cada intento quede anotado en el historial. Considerar también el fallo de `max_completion_tokens` no soportado, para el que el piloto cae a `max_tokens`.
+
+### TASK-AGENTE-SPECNATIV-0039 - Rust: registro de evaluación de las peticiones al modelo
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0039"
+title = "Rust: registro de evaluación de las peticiones al modelo"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
+expected_files = []
+close_criteria = "Cada petición al modelo queda en un JSONL privado con request, response o error y tiempo, sin cabeceras de autorización, y la ruta se muestra al iniciar la sesión y al fallar --test-mcp."
+validation = ["make rust-check", "prueba de permisos 0600/0700 y de que el archivo no contiene la API key"]
+completion_evidence = ["make rust-check pasa (215 pruebas). src/model/eval_log.rs: EvalHttp envuelve el transporte HTTP de Rig (rig_reqwest::shared()) y escribe en un JSONL privado (directorio asn-eval-XXXXXXXX 0700, model-calls.jsonl 0600, creados con create_new) la petición exacta, la respuesta o el error con estado y cuerpo, el tiempo, el modelo, el endpoint sin credenciales y reasoning_effort, con las mismas claves que el piloto. Las cabeceras nunca se escriben y, como defensa final, la clave que un servidor repita en un error se sustituye por [REDACTADO]. Cada reintento tiene su propia entrada. Si el registro no se puede crear, el modelo funciona igual. La ruta se muestra como en el piloto: «Eval de llamadas al modelo: …» al iniciar la conversación y «Eval temporal: …» al terminar --test-mcp, con éxito o con fallo; TMPDIR decide dónde se crea. 4 pruebas en tests/provider_http.rs (permisos, contenido, clave repetida por el servidor, un registro por reintento, sin directorio) y una en tests/cli_real.rs con el MCP real. Verificado contra Groq real con asn --test-mcp: 2 eventos, permisos 600/700, sin «gsk_» ni «authorization» en el archivo. NO incluido: la ruta en el inicio de sesión del servidor asn-agent-mcp, que depende de TASK-AGENTE-SPECNATIV-0035."]
+```
+
+El piloto escribe un JSONL privado y temporal (directorio 0700, archivo 0600) con cada petición, respuesta o error y tiempo, sin cabeceras de autenticación, y muestra su ruta al iniciar la sesión y en el inicio de sesión de agent_mcp_server. El Rust sólo anota metadatos en el historial. Portar model_eval.py como hook de Rig, mostrar la ruta al iniciar y en --test-mcp, y conservar la garantía de que no se guarda ninguna credencial.
+
+### TASK-AGENTE-SPECNATIV-0040 - Rust: lanzador asn-mcp y paridad menor de la CLI
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0040"
+title = "Rust: lanzador asn-mcp y paridad menor de la CLI"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0031"]
+expected_files = []
+close_criteria = "asn-mcp arranca el MCP resuelto y reenvía los argumentos; sin MCP falla con las instrucciones de instalación; asn acepta --preflight; specnative-agent existe y arranca sin preflight."
+validation = ["make rust-check", "tests equivalentes a pilot/tests/test_launcher.py"]
+completion_evidence = ["make rust-check pasa (215 pruebas). src/launcher.rs y el ejecutable asn-mcp: resuelven el MCP con los mismos escalones que asn (el del proyecto, subiendo desde el directorio actual, y el global del usuario; el release verificado llega con la TASK-AGENTE-SPECNATIV-0037), reemplazan el proceso por el servidor con exec, separan --repo y pasan el resto de argumentos intactos (--enable-write-tools), y sin servidor salen con 2 y las instrucciones de instalación por stderr sin tocar stdout, que es del protocolo MCP. 5 pruebas unitarias y tests/launcher.rs con el binario real y un MCP falso de proyecto (3). El ejecutable specnative-agent (src/bin/specnative_agent.rs) arranca sin preflight salvo con --preflight; asn lo valida siempre y acepta --preflight como el piloto; probado con el MCP real en tests/cli_real.rs (4 combinaciones). La resolución del MCP en command.rs admite ahora el MCP global inyectable. NO verificado: cargo install de los tres ejecutables sobre las rutas del autor, donde ~/.local/bin va antes que ~/.cargo/bin y tapa asn-mcp y specnative-agent con los del piloto."]
+```
+
+Los clientes del proyecto (.codex/config.toml, opencode.json) y `asn setup` registran los comandos `asn-mcp` y `asn-agent-mcp`, que hoy existen sólo porque el piloto está instalado. Implementar `asn-mcp` en Rust (misma resolución que `asn`: local, global, release verificado de la 0037; argumentos extra como --enable-write-tools llegan al servidor; sin servidor explica cómo instalar y nunca cae a uno incluido). Añadir la opción `--preflight` (aceptada, ya activa) y el alias `specnative-agent`, que arranca sin preflight como el piloto.
+
+### TASK-AGENTE-SPECNATIV-0041 - Rust: protecciones de GPT-OSS en Groq que el piloto tenía
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0041"
+title = "Rust: protecciones de GPT-OSS en Groq que el piloto tenía"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
+expected_files = []
+close_criteria = "Una conversación larga con varias herramientas contra Groq/GPT-OSS termina sin errores de herramienta desconocida; cada protección que se decida portar tiene una prueba, y las descartadas quedan justificadas con la evidencia."
+validation = ["asn contra Groq real con una conversación de varias herramientas", "make rust-check"]
+completion_evidence = ["Se probó contra Groq real (openai/gpt-oss-120b) sobre una copia temporal del repositorio, con el MCP global v0.11.0 y escritura habilitada: unas 50 peticiones en 10 conversaciones con lecturas encadenadas, propuestas de SPEC completo, rechazos y una aprobación con escritura real. Resultados. (1) La pseudo-herramienta `json` y el error «Tool choice is required» (400) no aparecieron nunca: el Rust no envía tool_choice requerido y usa llamadas nativas, así que esas dos protecciones del piloto se descartan hasta que alguna aparezca. (2) Apareció un fallo que el Rust no tenía cubierto: Groq respondió 400 `tool_use_failed` («Failed to parse tool call arguments as JSON») en 1 de 5 propuestas con argumentos largos; se añadió el reintento inmediato hasta 3 intentos en total, con el aviso y la anotación ToolCallFormatError en el historial (src/model/rate_limit.rs; prueba unitaria y 2 de extremo a extremo con el 400 real de Groq como cuerpo). El efecto de ese reintento sobre Groq real no se pudo medir porque el fallo es intermitente y no se volvió a dar en las 5 propuestas siguientes. (3) El modelo respondió mal a lecturas sobre listas largas: contó 34/7 tareas hechas/pendientes cuando había 33/6/2 en curso, y dijo que una tarea no tenía dependencias porque list_tasks no las devuelve; es calidad del modelo con la herramienta, igual que en el piloto, y no se corrige aquí. (4) Hallazgo grave, heredado del piloto: las 3 propuestas de reescritura del SPEC de 12 KB lo recortaron un 83-85 % y, aprobada una sobre la copia, el archivo pasó de 12 530 a 2 126 bytes y de 9 a 2 secciones, con «... (rest of SPEC omitted for brevity) ...» dentro; la vista previa del controlador sólo mostraba 3000 caracteres, así que el marcador quedaba fuera de lo visible. Se añadió Proposal::replacement_warnings (tamaño, secciones y marcadores de abreviatura) que el controlador muestra antes de pedir confirmación, y una nota cuando la vista previa está recortada; 5 pruebas unitarias y 2 del controlador; con Groq real saltó en las 3 propuestas. Es sólo informativo: la solución de fondo es la TASK-AGENTE-SPECNATIV-0042. NO verificado: otras familias de modelos, y conversaciones de más de 10 turnos."]
+```
+
+El piloto, sobre Groq con GPT-OSS, evitaba las herramientas nativas con un sobre JSON estricto, normalizaba la pseudo-herramienta `json` con la forma {answer} como respuesta final, y reintentaba una vez el error 400 «Tool choice is required, but model did not call a tool» con razonamiento bajo. El Rust usa herramientas nativas de Rig y no tiene esas protecciones; con la clave real pasaron --test, --test-mcp y una conversación de lectura, pero los casos límite no se han provocado. Provocarlos contra Groq con conversaciones largas y herramientas de escritura propuestas, decidir qué protecciones hacen falta y portarlas con pruebas.
+
+### TASK-AGENTE-SPECNATIV-0042 - Escrituras por sección: una propuesta no debe obligar al modelo a reescribir el documento entero
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0042"
+title = "Escrituras por sección: una propuesta no debe obligar al modelo a reescribir el documento entero"
+state = "done"
+priority = "p1"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0033"]
+expected_files = []
+close_criteria = "Con un SPEC de 12 KB y GPT-OSS en Groq, añadir una línea a una sección no pierde ninguna otra sección en 5 de 5 intentos, y una propuesta que elimina secciones requiere confirmación explícita."
+validation = ["make rust-check", "5 conversaciones contra Groq real sobre una copia temporal del repositorio"]
+completion_evidence = ["make check y make ci (rustfmt, clippy -D warnings, pruebas en Podman) pasan con 261 pruebas. src/domain/proposal.rs compone por sección (append, replace, delete; títulos de cualquier nivel fuera de bloques de código; tareas por identificador; ambigüedad devuelta al modelo como error de herramienta) y calcula removed_sections; propose_change lee el documento actual del disco. Groq real (openai/gpt-oss-120b) sobre una copia temporal con el SPEC de 12 530 bytes y 9 secciones, pidiendo añadir un riesgo a «Dependencias y riesgos»: primera versión (sólo replace) 5/5 conservaron las 9 secciones pero 1/5 borró 5 viñetas de la propia sección; con mode=append, 2 tandas de 5/5 con diff +1/-0, 12 616 bytes y 9 secciones. Eliminación: pidiendo quitar «Plan de validación», el modelo usó mode=delete; respondiendo «s» y «no» no se escribió nada; con «eliminar» se quitaron sólo esas 9 líneas y quedaron 8 secciones. En MCP, agent_session_approve sin confirm_deletions responde status error y la propuesta sigue pendiente (prueba con cliente rmcp). Además: aviso cuando un reemplazo reduce una sección por debajo del 70 % (sin contar espacios), aviso de sección nueva, textos de la CLI corregidos («ASN iniciado», sin «MCP incluido con ASN»), docs (using-agent, SKILL.md) y DEC-0010."]
+```
+
+Una escritura aprobada reemplaza SPEC.md o TASKS.md completo, y se le pide al modelo el contenido completo. Con GPT-OSS en Groq y un SPEC de 12 KB, las 3 propuestas que se pidieron en la prueba de la TASK-AGENTE-SPECNATIV-0041 lo recortaron en un 83-85 % (de 9 secciones a 2) y 2 de 3 dejaron marcadores como «(resto del contenido original)»; aprobada una, la copia temporal perdió 175 líneas. El piloto Python tiene el mismo diseño y ninguna defensa, así que no es una regresión, pero el diseño es poco fiable con documentos grandes. En la 0041 se añadió un aviso antes de confirmar (tamaño, secciones y marcadores), que informa pero no impide. Diseñar un contrato por sección o por parche (por ejemplo, propose_change con la sección y su contenido, y que ASN componga el archivo), decidir si pasa por una DEC por tocar el contrato del piloto y de agent_mcp_server, y bloquear la aprobación de una propuesta que borre secciones sin que el usuario lo pida.
+
+### TASK-AGENTE-SPECNATIV-0043 - Rust: edición de línea y autocompletado en la sesión de asn
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0043"
+title = "Rust: edición de línea y autocompletado en la sesión de asn"
+state = "done"
+priority = "p2"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0036"]
+expected_files = []
+close_criteria = "La sesión de asn permite editar la línea, recorrer el historial y autocompletar iniciativas y comandos /."
+validation = ["make check", "prueba manual en terminal"]
+completion_evidence = ["make ci (rustfmt, clippy -D warnings, pruebas en Podman) y cargo test pasan con 276 pruebas; make docs pasa. src/line_editor.rs usa rustyline 19 (sin features por omisión): StdTerminal lee con edición de línea sólo si stdin y stdout son terminal; historial en memoria de la sesión; Tab completa los comandos / y, en la pregunta de iniciativa, los slugs existentes por prefijo y después por subsecuencia sin distinguir mayúsculas (como el FuzzyWordCompleter del piloto); Ctrl-C descarta la línea y Ctrl-D cierra la entrada. /help se muestra con mdcat --ansi si está instalado, si no en texto. Sin terminal se lee stdin como antes, así que los guiones no cambian. Pruebas: 3 unitarias de completado y una de controlador (se ofrecen las iniciativas; /help pasa por say_markdown; la línea de conversación sólo completa comandos /). Prueba en terminal real (pseudo-terminal con la copia temporal del repositorio): «agen»+Tab dio agente-specnative, «/hel»+Tab abrió /help con formato de mdcat, flecha arriba recuperó /help, Ctrl-U la borró y «/qu»+Tab cerró con código 0. Además se actualizó help.md, que aún describía el piloto (acción JSON en Groq, final_answer, MCP incluido), y using-agent.md."]
+```
+
+El piloto usaba prompt_toolkit (historial con flechas, autocompletado difuso de iniciativas y de comandos /) y mdcat para /help. asn en Rust lee líneas sin edición. Evaluar rustyline o reedline y un render Markdown simple en terminal.
+
+### TASK-AGENTE-SPECNATIV-0044 - Rust: --test-mcp muestra qué respondió el modelo al fallar
+
+```toml
+id = "TASK-AGENTE-SPECNATIV-0044"
+title = "Rust: --test-mcp muestra qué respondió el modelo al fallar"
+state = "done"
+priority = "p3"
+owner = "rafex"
+labels = []
+dependencies = ["TASK-AGENTE-SPECNATIV-0036"]
+expected_files = []
+close_criteria = "El mensaje de fallo de --test-mcp incluye la respuesta del modelo truncada y sin secretos."
+validation = ["make check"]
+completion_evidence = ["make ci (Podman: rustfmt, clippy -D warnings, pruebas) y make check en el host pasan con 277 pruebas. src/mcp_check.rs añade received_preview: la respuesta del modelo en una línea, saneada con failure_log::sanitize_text (claves gsk_/sk-, Bearer, campos secretos, URL) y truncada a 300 caracteres con el total. Se incluye en los fallos «continuación tras MCP» (con el marcador esperado) y «ejecución de MCP» (respondió sin llamar a status); el error del proveedor también se sanea. La CLI vuelve a sanear el mensaje con la clave configurada antes de mostrarlo. tests/mcp_check.rs: respuesta incorrecta mostrada; respuesta larga con una clave gsk_ y saltos de línea queda en una línea, sin la clave y truncada; respuesta sin llamar a status mostrada."]
+```
+
+Cuando asn --test-mcp falla en «continuación tras MCP», el error no dice qué devolvió el modelo. Incluir el texto recibido, truncado y saneado (sin claves), para diagnosticar modelos pequeños o endpoints locales.

@@ -53,7 +53,7 @@ reintentos y errores.
 
 ```mermaid
 flowchart LR
-    Dev[Programador] -->|mensaje| ASN[ASN / smolagents]
+    Dev[Programador] -->|mensaje| ASN[ASN / Rig]
     ASN -->|lee contexto| MCP[SpecNative MCP]
     MCP --> Docs[spec-native/ canónico]
     ASN -->|prompt / acción| LLM[Endpoint OpenAI compatible]
@@ -137,7 +137,8 @@ esa sesión; los eval temporales de las llamadas siguen siendo independientes.
 
 ## Cómo funciona `sqlite-vec`
 
-La dependencia Python `sqlite-vec` carga su extensión en cada conexión SQLite.
+La extensión `sqlite-vec` 0.1.9 va enlazada en el binario y se registra en cada
+conexión SQLite.
 Cada combinación de URL base y nombre de modelo obtiene una huella y una tabla
 virtual `vec0` propia (`memory_vectors_<huella>`), con una columna de vectores
 `float[N]` y la iniciativa como metadato. El ID de fila corresponde al ID del
@@ -191,6 +192,24 @@ proveedor ofrezca chat no implica que exponga embeddings; confirma la capacidad
 con `asn --test-embeddings`. La búsqueda vectorial es opcional y la persistencia
 SQL no depende de ella. Si el perfil no ofrece embeddings, ASN muestra el aviso
 de degradación una vez por proceso; el historial continúa guardándose en SQLite.
+
+## Índice del proyecto
+
+Además de la memoria, ASN puede crear `.specnative/agent/index.sqlite3`, una
+copia **derivada** de `spec-native/` (specs, tareas, dependencias, archivos
+esperados, decisiones y vínculos) pensada para responder preguntas
+estructurales sin abrir documentos. Se construye con `asn index build`, se
+reemplaza de forma atómica y se puede borrar sin perder información porque los
+Markdown siguen siendo la fuente de verdad. Incluye las vistas `ready_tasks`,
+`dangling_dependencies` y `dangling_links`.
+
+Ambas bases guardan su esquema en archivos `.sql` numerados bajo
+`source/backend/rust/asn/resources/sql/<base>/` y su versión en
+`PRAGMA user_version`; ASN los aplica con `database::migrate()`.
+
+La ubicación, el algoritmo de migración y el esquema exacto están en el
+[Contrato de las bases SQLite](sqlite-contract.md), pensado para quien
+implemente el agente en Rust.
 
 ## Comandos de historial
 

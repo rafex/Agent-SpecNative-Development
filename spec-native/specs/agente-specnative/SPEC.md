@@ -10,7 +10,7 @@ updated_at    = "2026-09-26"
 replaces      = "none"
 related_tasks = ["TASK-AGENTE-SPECNATIV-0001", "TASK-AGENTE-SPECNATIV-0002", "TASK-AGENTE-SPECNATIV-0003", "TASK-AGENTE-SPECNATIV-0004", "TASK-AGENTE-SPECNATIV-0005", "TASK-AGENTE-SPECNATIV-0006", "TASK-AGENTE-SPECNATIV-0007", "TASK-AGENTE-SPECNATIV-0008", "TASK-AGENTE-SPECNATIV-0014", "TASK-AGENTE-SPECNATIV-0015", "TASK-AGENTE-SPECNATIV-0016", "TASK-AGENTE-SPECNATIV-0017", "TASK-AGENTE-SPECNATIV-0018", "TASK-AGENTE-SPECNATIV-0019", "TASK-AGENTE-SPECNATIV-0020", "TASK-AGENTE-SPECNATIV-0021"]
 related_decisions = ["DEC-0001"]
-artifacts     = ["pilot/", ".specnative/specnative_mcp.py"]
+artifacts     = ["source/backend/rust/asn/", ".specnative/specnative_mcp.py"]
 validation    = ["cargo test", "specnative validate", "walkthrough de conversación"]
 ```
 

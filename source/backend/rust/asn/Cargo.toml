@@ -1,0 +1,66 @@
+[package]
+name = "asn"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+description = "ASN: agente SpecNative en Rust con Rig y rmcp"
+license = "MIT"
+publish = false
+
+[lib]
+name = "asn"
+path = "src/lib.rs"
+
+[[bin]]
+name = "asn"
+path = "src/main.rs"
+
+[[bin]]
+name = "asn-agent-mcp"
+path = "src/bin/asn_agent_mcp.rs"
+
+[[bin]]
+name = "asn-mcp"
+path = "src/bin/asn_mcp.rs"
+
+[[bin]]
+name = "specnative-agent"
+path = "src/bin/specnative_agent.rs"
+
+[dependencies]
+# Rig 0.47 se fija exacto: la serie 0.4x aún cambia de API entre minors (DEC-0007).
+rig-core = { version = "=0.47.2", features = ["reqwest"] }
+rig-agent = "=0.47.2"
+rig-memory = "=0.47.2"
+rig-rmcp = "=0.47.2"
+rig-reqwest = "=0.47.2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "io-std", "time", "sync", "fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "0.9"
+thiserror = "2"
+tempfile = "3"
+clap = { version = "4", features = ["derive", "env"] }
+schemars = "1"
+rmcp = { version = "3", features = ["client", "server", "transport-child-process", "transport-io"] }
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+uuid = { version = "1", features = ["v4"] }
+rpassword = "7"
+# SQLite con FTS5 compilado dentro del binario (DEC-0003/0004) y la misma sqlite-vec 0.1.9 del piloto.
+rusqlite = { version = "0.44", features = ["bundled"] }
+sqlite-vec = "=0.1.9"
+sha2 = "0.10"
+rustyline = { version = "19.0.0", default-features = false }
+
+[dev-dependencies]
+rig-core = { version = "=0.47.2", features = ["reqwest", "test-utils"] }
+
+[lints.rust]
+# `deny` y no `forbid`: sqlite-vec sólo se registra con una llamada FFI, aislada y justificada
+# en src/sqlite_ext.rs. Cualquier otro `unsafe` sigue siendo un error.
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

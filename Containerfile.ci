@@ -1,0 +1,12 @@
+# Imagen de CI de ASN en Rust (reglas 06 y 08): toolchain fija, clippy y rustfmt incluidos.
+# El repositorio se monta en /workspace; la imagen sólo aporta herramientas.
+FROM docker.io/library/rust:1.99.1-slim-trixie
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git make ca-certificates python3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup component add clippy rustfmt \
+    && git config --system --add safe.directory /workspace
+
+ENV CARGO_TARGET_DIR=/workspace/source/backend/rust/asn/target/ci
+WORKDIR /workspace

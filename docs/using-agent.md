@@ -30,8 +30,10 @@ evada la validación.
 Al iniciar, ASN muestra el identificador del modelo cargado. En la sesión puedes
 describir la idea y responder las preguntas del agente. `/model` vuelve a mostrar
 el modelo activo; `/help` muestra ayuda, `/quit` cierra la sesión y `/template`
-lista las plantillas disponibles. En un terminal interactivo, edita la línea con
-las flechas izquierda/derecha y `Home`/`End` antes de enviarla. En modo por bloques:
+lista las plantillas disponibles. En un terminal interactivo la línea se edita
+con las flechas y los atajos habituales, las flechas arriba/abajo recorren lo
+escrito en la sesión y `Tab` completa los comandos `/` y los slugs de iniciativa
+existentes. Con `mdcat` instalado, `/help` se muestra con formato. En modo por bloques:
 
 ```bash
 asn --repo . --question-mode batch
@@ -54,13 +56,10 @@ cambiar el mensaje y `/skip` lo descarta. Hasta resolverlo, ASN rechaza mensajes
 nuevos para preservar el orden de la conversación.
 GPT-OSS se detecta por la familia del modelo, no por el proveedor. ASN reduce
 por defecto `reasoning_effort` a `low` y conserva el historial entre llamadas.
-En Groq, donde strict Structured Outputs y native tool calling no se pueden
-combinar en una solicitud, ASN pide un sobre JSON estricto que nombra una
-herramienta permitida y contiene sus argumentos JSON; después smolagents
-despacha localmente esa herramienta. No se envía `tools` junto al schema. En
-otros endpoints GPT-OSS usa tool calling nativo hasta confirmar soporte de
-Structured Outputs. Todas las rutas limitan la ejecución al catálogo local y
-no ejecutan herramientas en paralelo.
+Todos los modelos, también GPT-OSS en Groq, usan tool calling nativo limitado al
+catálogo de herramientas de lectura. Si Groq rechaza una llamada de herramienta
+mal formada (`tool_use_failed`) o limita la velocidad (HTTP 429), ASN reintenta
+el turno hasta tres veces y avisa de cada reintento.
 
 Groq [documenta tool use en todos sus modelos alojados](https://console.groq.com/docs/tool-use/overview).
 Configura cualquier ID de chat del catálogo con `asn --auth` o
@@ -70,17 +69,21 @@ verifica que el modelo escogido devuelva el tool call requerido. El listado del
 endpoint puede contener modelos de modalidades que no sirven como modelo
 conversacional.
 
-ASN usa tool calling nativo para los modelos Groq distintos de GPT-OSS. Sólo
-GPT-OSS en Groq recibe `include_reasoning=false` y el flujo JSON estructurado
-con despacho local; `service_tier=auto` se envía por defecto para todos los
-modelos Groq. `[agent].service_tier` permite seleccionar `auto`, `on_demand`,
+Sólo GPT-OSS en Groq recibe `include_reasoning=false`; `service_tier=auto` se
+envía por defecto para todos los modelos Groq. `[agent].service_tier` permite seleccionar `auto`, `on_demand`,
 `flex` o `performance`. Las instrucciones y el catálogo de herramientas
 permanecen en el prefijo estable del prompt y el mensaje/contexto variable va
 al final para aprovechar el prompt caching automático. SQLite registra tokens
 de entrada/salida y tokens de prompt cacheados cuando el proveedor los informa.
-Consulta la documentación de [Structured Outputs](https://console.groq.com/docs/structured-outputs),
-[Prompt Caching](https://console.groq.com/docs/prompt-caching), [Tool Use](https://console.groq.com/docs/tool-use/overview)
+Consulta la documentación de [Prompt Caching](https://console.groq.com/docs/prompt-caching), [Tool Use](https://console.groq.com/docs/tool-use/overview)
 y [Service Tiers](https://console.groq.com/docs/service-tiers).
+
+Con un servidor local (por ejemplo `llama.cpp` en `http://127.0.0.1:8080/v1`) y un
+modelo con razonamiento, `[agent].enable_thinking = false` (o
+`SPECNATIVE_AGENT_ENABLE_THINKING=false`) añade
+`chat_template_kwargs: {"enable_thinking": false}` a cada petición, tanto del
+agente como de `asn --test`, para que responda dentro del límite de tokens. Sin
+definir no se envía nada.
 
 Cada sesión escribe un eval JSONL bajo una carpeta privada del directorio
 temporal del sistema. La CLI muestra la ruta al iniciar; `agent_session_start`
@@ -142,17 +145,47 @@ En el flujo MCP normal, usa `asn-agent` y sigue este ciclo:
    el token de aprobación. Espera una instrucción explícita del usuario.
 4. Con aprobación, llama `agent_session_approve`; con rechazo, llama
    `agent_session_reject`. No envíes otro mensaje mientras haya una propuesta
-   pendiente.
+   pendiente. Si la propuesta trae `removed_sections`, sólo se aplica con
+   `confirm_deletions: true`, y sólo debes enviarlo si el usuario pidió o
+   confirmó expresamente eliminar esas secciones.
 5. Usa `agent_session_status` para consultar la sesión y
    `agent_session_close` al terminar.
 
 Al aprobar una propuesta, ASN usa el MCP del proyecto si expone todas las tools
-de escritura requeridas. Si faltan, ejecuta el MCP incluido con ASN sólo para
-esa operación ya aprobada; ese fallback no se ofrece al modelo. ASN devuelve el
-resultado de `validate` y `health_check`. Si la escritura falla, la propuesta
+de escritura requeridas. Si faltan, abre el MCP de SpecNative con
+`--enable-write-tools` sólo para esa operación ya aprobada; esas herramientas
+nunca se ofrecen al modelo. ASN devuelve el resultado de `validate` y
+`health_check`. Si la escritura falla, la propuesta
 queda pendiente y puede reintentarse con `/approve` o descartarse con `/reject`
 en CLI (o `agent_session_approve`/`agent_session_reject` en MCP). Revisa la
 evidencia y los archivos reportados.
+
+## Propuestas por sección
+
+Cuando SPEC.md o TASKS.md ya existen, el agente propone sólo la sección que
+cambia y ASN compone el documento a partir del archivo actual, de modo que el
+modelo nunca tiene que reproducir el resto. Cada propuesta de `propose_change`
+indica la sección por su título exacto (o el identificador de una tarea) y un
+modo:
+
+| Modo | Efecto |
+| --- | --- |
+| `append` | Añade el texto al final de la sección; el texto existente no se toca. |
+| `replace` | Reemplaza la sección por el texto propuesto. |
+| `delete` | Quita la sección y sus subsecciones. |
+
+`section: complete` reemplaza el documento entero y se reserva para crear uno
+nuevo. Una sección que no existe se añade al final y la revisión lo dice. En la
+revisión, la CLI muestra sólo la sección propuesta y los avisos:
+
+- un reemplazo que reduce mucho la sección o el documento, o que contiene marcas
+  como «resto sin cambios»;
+- las secciones que desaparecerían (`removed_sections` en MCP).
+
+Una propuesta que elimina secciones exige una segunda confirmación: en la CLI hay
+que escribir `eliminar` (un «s» no basta) y en MCP `agent_session_approve`
+necesita `confirm_deletions: true`; sin ella responde con `status: error` y la
+propuesta sigue pendiente.
 
 ## Plantillas
 

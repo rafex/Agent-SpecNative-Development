@@ -23,7 +23,7 @@ if [[ "$goal" != "build" && "$goal" != "serve" ]]; then
 fi
 
 workspace="$(cd "$workspace" && pwd)"
-log_file="$(resolve_log_file "$log_file" "specnative-agent-pilot")"
+log_file="$(resolve_log_file "$log_file" "specnative-agent")"
 init_log "$log_file"
 
 config="$workspace/.config/mkdocs/mkdocs.yml"

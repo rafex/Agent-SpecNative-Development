@@ -1,49 +1,41 @@
 ---
 title: Desarrollo
-description: Prepara el piloto ASN, ejecuta cambios y valida el trabajo con SpecNative.
+description: Prepara ASN, ejecuta cambios y valida el trabajo con SpecNative.
 tags: [guia, desarrollo, onboarding]
 ---
 
 # Desarrollo
 
-Esta guía cubre el piloto Python ASN. La iniciativa mantiene Rust como objetivo
-de producción, pero el código que se desarrolla hoy vive en `pilot/`.
+ASN es un crate de Rust en `source/backend/rust/asn/` (Rig para el agente, rmcp
+para MCP y SQLite con `sqlite-vec` enlazado). El piloto Python se retiró
+(DEC-0009); su código sigue en el historial de Git.
 
 ## Preparar el entorno
 
-Desde la raíz del repositorio:
+Necesitas Rust estable con `cargo` y, para probar contra el MCP real, el
+framework SpecNative: el MCP global (`python3 install.py --global`) o el
+checkout hermano `../SpecNative-Development`.
 
 ```bash
-make setup
-```
-
-Esto sincroniza el entorno de desarrollo del piloto en
-`.specnative/.venv/`. Para seleccionar otro Python compatible:
-
-```bash
-make setup PYTHON_BOOTSTRAP=/ruta/a/python3
+make build
+make install    # instala los cuatro ejecutables en ~/.cargo/bin
 ```
 
 Configura `SPECNATIVE_AGENT_MODEL` y `OPENAI_API_KEY` (y, opcionalmente,
-`SPECNATIVE_AGENT_API_BASE`) si vas a probar una conversación real. La ejecución
-local usa:
+`SPECNATIVE_AGENT_API_BASE`) o usa `asn --auth` si vas a probar una
+conversación real:
 
 ```bash
-just run
+just run --repo .
 just batch
 ```
 
-`just run` y `just batch` requieren que `make setup` haya creado el ejecutable
-`asn` local y que estén disponibles credenciales válidas.
-
-El piloto guarda por defecto historial local en
-`.specnative/agent/memory.sqlite3`. Para probar recuperación semántica,
-configura `SPECNATIVE_AGENT_EMBEDDING_MODEL` y, si el proveedor de chat no expone
-embeddings, `SPECNATIVE_AGENT_EMBEDDING_API_BASE` y
-`SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV`. Verifica el perfil con
-`asn --test-embeddings`. Los cambios deben reconstruir el índice en segundo
-plano y conservar SQLite SQL y el índice previo. El eval completo de cada
-llamada permanece en archivos temporales privados.
+ASN guarda por defecto historial local en `.specnative/agent/memory.sqlite3`.
+Para probar recuperación semántica, configura `SPECNATIVE_AGENT_EMBEDDING_MODEL`
+y, si el proveedor de chat no expone embeddings,
+`SPECNATIVE_AGENT_EMBEDDING_API_BASE` y `SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV`.
+Verifica el perfil con `asn --test-embeddings`. El eval completo de cada llamada
+permanece en archivos temporales privados.
 
 ## Flujo de trabajo SpecNative
 
@@ -61,35 +53,21 @@ Antes de tocar código:
 5. Actualiza el estado de la tarea por MCP y aporta evidencia real al marcarla
    como terminada. Haz checkpoint al pausar.
 
-## Validar y empaquetar
+## Validar
 
 ```bash
-make test
-make compile
-make check
-make build
+make check      # pruebas, compilación bloqueada y git diff --check
+make ci         # formato, clippy y pruebas en el contenedor de CI
 ```
 
-La guía completa de comandos está en `spec-native/COMMANDS.md`. Al cambiar código
-del piloto, ejecuta las validaciones que exige su tarea y registra los resultados
-observados. No cierres una tarea con validaciones fallidas o sin evidencia.
+Algunas pruebas necesitan herramientas externas y se omiten sin ellas: el MCP
+real (`.specnative/.venv/bin/python` con `mcp` y el script del framework, o
+`ASN_TEST_MCP_PYTHON`/`ASN_TEST_MCP_SCRIPT`), `sops`/`age` y un Python con
+`sqlite_vec` 0.1.9 en `ASN_TEST_PYTHON_VEC`. La guía completa de comandos está
+en `spec-native/COMMANDS.md`. No cierres una tarea con validaciones fallidas o
+sin evidencia.
 
 ## Documentación local
 
 Las páginas y manuales editables están en `docs/`; la configuración del sitio
 y sus dependencias están en `.config/mkdocs/`.
-
-```bash
-make serve
-```
-
-Abre la dirección local que imprime MkDocs. Para comprobar y generar el sitio
-estático:
-
-```bash
-make docs
-```
-
-La salida `site/` es generada y no se versiona. Mantén los enlaces entre páginas
-relativos, actualiza la navegación en la configuración cuando agregues una
-página y evita copiar manuales que ya tienen una fuente canónica.

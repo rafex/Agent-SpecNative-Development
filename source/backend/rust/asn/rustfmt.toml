@@ -1,0 +1,3 @@
+# Estilo del crate: líneas de hasta 120 columnas, como el código existente.
+max_width = 120
+use_small_heuristics = "Max"

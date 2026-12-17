@@ -1,15 +1,18 @@
 ---
 title: build
-description: Construye el paquete distribuible del piloto.
+description: Compila los binarios de ASN.
 tags: [referencia, asn, desarrollo]
 ---
 
 # build
 
-Construye el piloto instalándolo en modo editable. La operación se delega al
-helper compartido y no genera artefactos binarios adicionales.
+Compila `asn`, `specnative-agent`, `asn-mcp` y `asn-agent-mcp` con `Cargo.lock`
+fijo. `RUST_RELEASE=1` compila en modo release.
 
 ```bash
 make build
+make build RUST_RELEASE=1
 just build
 ```
+
+Equivale a `make rust-build`; delega en `helpers/shell/rust.sh --goal build`.

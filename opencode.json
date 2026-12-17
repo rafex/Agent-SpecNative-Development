@@ -9,8 +9,9 @@
       "type": "local",
       "enabled": true,
       "command": [
-        "/Users/rafex/repository/github/rafex/Agent-SpecNative-Development/.specnative/.venv/bin/python3",
-        "./.specnative/specnative_mcp.py"
+        "asn-mcp",
+        "--repo",
+        "."
       ]
     }
   },

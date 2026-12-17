@@ -1,14 +1,15 @@
 ---
 title: run
-description: Inicia el agente en modo interactivo.
+description: Inicia ASN sobre este repositorio con cargo run.
 tags: [referencia, asn, agente]
 ---
 
 # run
 
-Inicia el CLI interactivo del piloto. Requiere configuración del modelo y del
-servidor MCP local.
+Compila y ejecuta `asn` con `cargo run`; los argumentos van tras `--` en Make y
+directos en Just. Requiere credenciales del modelo y un MCP de SpecNative.
 
 ```bash
-just run
+just run --repo .
+make run              # sin argumentos
 ```

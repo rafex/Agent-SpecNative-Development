@@ -1,25 +1,19 @@
 +++
 [session]
 state = "in_progress"
-agent = "unknown"
+agent = "claude"
 initiative = "agente-specnative"
-task = "TASK-AGENTE-SPECNATIV-0029"
-intent = "Emitir el aviso de embeddings no disponibles una sola vez por ejecución de ASN, incluso entre varias sesiones del proceso."
-last_updated = "2026-09-27T17:35:41Z"
+task = "TASK-AGENTE-SPECNATIV-0025"
+intent = "Tareas de la migración a Rust cerradas (0035-0044). Siguiente: revisar y cerrar las tareas abiertas antiguas (0025, 0029, 0004, 0005)."
+last_updated = "2026-12-17T23:52:20Z"
 +++
 
 # Active Session
 
 ## Current state
 
-Emitir el aviso de embeddings no disponibles una sola vez por ejecución de ASN, incluso entre varias sesiones del proceso.
+Tareas de la migración a Rust cerradas (0035-0044). Siguiente: revisar y cerrar las tareas abiertas antiguas (0025, 0029, 0004, 0005).
 
 ## Next steps
 
-1. Ejecutar la prueba de sesión con dos AgentSession en el mismo proceso.
-2. Ejecutar el conjunto de pruebas de historial y sesión.
-3. Marcar TASK-AGENTE-SPECNATIV-0029 como done con evidencia si pasan.
-
-## Context for next agent
-
-Implementación en pilot/src/specnative_pilot/session.py usa Lock y un flag de módulo para arbitrar un solo aviso por proceso. docs/history-and-sqlite.md documenta que la memoria vectorial es opcional y SQLite continúa persistiendo turnos. No se ejecutaron pruebas en esta sesión.
+1. TASK-0025 cerrar con la evidencia de la 0043. 2. TASK-0029 verificar el aviso único de embeddings. 3. TASK-0004 plantillas opt-in. 4. TASK-0005 flujo completo de SPEC-0001.
