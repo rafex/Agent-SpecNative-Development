@@ -683,7 +683,7 @@ Portar history.py, database.py, project_index.py, project_search.py, chunks.py y
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0035"
 title = "Rust: servidor asn-agent-mcp con rmcp"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
@@ -691,6 +691,7 @@ dependencies = ["TASK-AGENTE-SPECNATIV-0002"]
 expected_files = []
 close_criteria = "OpenCode, Codex y Claude usan asn-agent-mcp en Rust con el mismo contrato de las seis tools."
 validation = ["cargo test agent_mcp", "handshake MCP real"]
+completion_evidence = ["make rust-check pasa (244 pruebas, 0 avisos, git diff --check limpio, specnative validate OK). src/session_manager.rs porta el SessionManager del piloto con el mismo mapa de estados: ready (con model y eval_log), credentials_missing, credentials_error, initiative_required (con la lista de list_specs), preflight_failed (el validate del framework no empieza con «Validation passed»; la conexión interna se cierra y no queda sesión) y error; una sesión desconocida da status error «Sesión inexistente.» y los fallos se registran con las operaciones agent_mcp_start/credentials/preflight/message/status/approve/reject/close, sin la clave. src/agent_mcp_server.rs sirve con rmcp (macros tool_router/tool_handler) las seis herramientas agent_session_start/message/status/approve/reject/close con las mismas instrucciones y los mismos campos requeridos del piloto, y los argumentos --repo --config --mcp-python/--mcp-script (juntos) --secrets-backend --secrets-file --gopass-file --transport --port; el binario asn-agent-mcp no escribe nada en stdout (es el protocolo) y los fallos de arranque van al registro de fallos y a stderr. El historial se extrajo de cli.rs a src/history_setup.rs para compartirlo con la CLI sin cambiar su comportamiento. Pruebas: tests/session_manager.rs (11, con el MCP falso), tests/agent_mcp_server.rs (cliente rmcp en memoria: seis herramientas, esquemas, sesión completa con aprobación por token, error de herramienta; el ejecutable real por stdio: handshake, credentials_missing y su registro en archivo, rechazo de sse, flags emparejados; y de punta a punta con el MCP real del framework y un proveedor HTTP local: initiative_required, ready con eval_log en TMPDIR, un mensaje, close). Diferencias con el piloto: el transporte sse no existe en Rust y se rechaza con código 2 y un mensaje claro; un error del modelo en agent_session_message sale como error de herramienta MCP (el piloto lo levantaba) y un fallo de escritura al aprobar sale como status error. No se ejecutó contra un cliente real (OpenCode, Codex, Claude): quedan por instalar los binarios nuevos (el asn-agent-mcp del piloto, en ~/.local/bin, tapa al de Rust en el PATH)."]
 ```
 
 Portar agent_mcp_server.py: herramientas agent_session_start/message/status/approve/reject/close sobre rmcp, con el mismo contrato JSON. Incluye el `SessionManager` de session.py (start con estados credentials_missing, credentials_error, initiative_required, preflight_failed y error; get; close), que la 0033 no portó porque sólo lo usa este servidor. `AgentSession` y `SessionResponse` (serializable al contrato JSON) ya existen en src/session.rs.

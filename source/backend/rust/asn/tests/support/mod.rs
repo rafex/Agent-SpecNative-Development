@@ -22,7 +22,7 @@ pub const TEMPLATES: &str = "── Spec templates ──────\n     feat
 
 async fn serve_fake(stream: DuplexStream, calls: Calls, fail_write_spec_once: Arc<Mutex<bool>>, validation: Arc<Mutex<String>>) {
     let tools = [
-        "status", "read_spec", "context_snapshot", "list_templates", "validate", "health_check",
+        "status", "read_spec", "context_snapshot", "list_templates", "validate", "health_check", "list_specs",
         "write_spec", "write_tasks", "apply_spec_template",
     ];
     let (read, mut write) = tokio::io::split(stream);
@@ -48,6 +48,7 @@ async fn serve_fake(stream: DuplexStream, calls: Calls, fail_write_spec_once: Ar
                     "status" => "estado: ok".to_owned(),
                     "context_snapshot" => "CONTEXTO".to_owned(),
                     "read_spec" => "SPEC VIGENTE".to_owned(),
+                    "list_specs" => "demo\notra".to_owned(),
                     "list_templates" => TEMPLATES.to_owned(),
                     "validate" => validation.lock().unwrap().clone(),
                     "health_check" => "Health OK".to_owned(),

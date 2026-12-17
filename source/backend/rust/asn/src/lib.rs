@@ -6,6 +6,7 @@
 //! - [`agent`]: orquestación con Rig; sólo prepara propuestas, nunca escribe archivos.
 
 pub mod agent;
+pub mod agent_mcp_server;
 pub mod chunks;
 pub mod cli;
 pub mod config;
@@ -17,6 +18,7 @@ pub mod entry;
 pub mod env;
 pub mod failure_log;
 pub mod history;
+pub mod history_setup;
 pub mod history_store;
 pub mod history_vectors;
 pub mod mcp;
@@ -28,6 +30,7 @@ pub mod ports;
 pub mod secret_setup;
 pub mod secrets;
 pub mod session;
+pub mod session_manager;
 pub mod sqlite_ext;
 pub mod vectors;
 pub mod process;

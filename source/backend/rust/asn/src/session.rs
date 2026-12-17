@@ -80,6 +80,15 @@ pub struct SessionResponse {
     pub health_check: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approval_backend: Option<String>,
+    /// Sólo en `status`: si hay una propuesta o plantilla pendiente.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending: Option<bool>,
+    /// Sólo al iniciar la sesión: el modelo activo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Sólo al iniciar la sesión: el registro de evaluación de las peticiones al modelo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eval_log: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -275,6 +284,9 @@ si son necesarias."
             validation: None,
             health_check: None,
             approval_backend: None,
+            pending: None,
+            model: None,
+            eval_log: None,
         }
     }
 
@@ -395,6 +407,7 @@ si son necesarias."
             if pending.is_some() { Status::ApprovalRequired } else { Status::Ready },
             "Sesión activa.",
         );
+        response.pending = Some(pending.is_some());
         response.approval_token = pending.map(|p| p.token().to_owned());
         Ok(response)
     }

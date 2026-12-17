@@ -16,6 +16,10 @@ name = "asn"
 path = "src/main.rs"
 
 [[bin]]
+name = "asn-agent-mcp"
+path = "src/bin/asn_agent_mcp.rs"
+
+[[bin]]
 name = "asn-mcp"
 path = "src/bin/asn_mcp.rs"
 
@@ -37,6 +41,7 @@ toml = "0.9"
 thiserror = "2"
 tempfile = "3"
 clap = { version = "4", features = ["derive", "env"] }
+schemars = "1"
 rmcp = { version = "3", features = ["client", "server", "transport-child-process", "transport-io"] }
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

@@ -9,8 +9,9 @@ use crate::config::{Config, LoadOptions, SecretsBackend, effective_reasoning_eff
 use crate::controller::{Controller, ControllerError, Terminal};
 use crate::env::Env;
 use crate::failure_log::{Failure, FailureLog};
-use crate::embeddings::{HttpEmbedder, check_embeddings};
-use crate::history::{History, NullHistory};
+use crate::embeddings::check_embeddings;
+use crate::history::History;
+use crate::history_setup;
 use crate::history_store::HistoryStore;
 use crate::database::database_path;
 use crate::mcp::{ProcessConnector, SpecNativeMcp, resolve_project_repo};
@@ -400,32 +401,8 @@ async fn run_test<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, cre
     }
 }
 
-/// Credencial y URL del endpoint de embeddings: los propios si están configurados y, si no, los del chat.
-///
-/// `chat` es la credencial del chat ya resuelta, o `None` si todavía no se resolvió: sólo se pide
-/// cuando hace falta, como en el piloto.
-fn embedding_endpoint(
-    ctx: &Context,
-    config: &Config,
-    chat: impl FnOnce() -> Option<ResolvedCredentials>,
-) -> (Option<String>, Option<String>) {
-    let override_var = config.embedding_api_key_env.as_deref().filter(|name| !name.is_empty());
-    let mut key = override_var.and_then(|name| ctx.env.get(name)).map(str::to_owned);
-    let needs_chat = (override_var.is_none() && key.is_none())
-        || (config.embedding_api_base.is_none() && config.api_base.is_none());
-    let resolved = if needs_chat { chat() } else { None };
-    if override_var.is_none() {
-        key = resolved.as_ref().and_then(|credentials| credentials.api_key.clone());
-    }
-    let base = config
-        .embedding_api_base
-        .clone()
-        .or_else(|| resolved.as_ref().map_or_else(|| config.api_base.clone(), |credentials| credentials.api_base.clone()));
-    (key, base)
-}
-
 async fn run_test_embeddings<T: Terminal>(ctx: &Context, term: &mut T, config: &Config) -> i32 {
-    let (key, base) = embedding_endpoint(ctx, config, || resolve_credentials(config, &ctx.env, ctx.runner.as_ref()).ok());
+    let (key, base) = history_setup::embedding_endpoint(&ctx.env, config, || resolve_credentials(config, &ctx.env, ctx.runner.as_ref()).ok());
     let result = match check_embeddings(key.as_deref(), config.embedding_model.as_deref(), base.as_deref()).await {
         Ok(result) => result,
         Err(error) => {
@@ -449,40 +426,12 @@ async fn run_test_embeddings<T: Terminal>(ctx: &Context, term: &mut T, config: &
     0
 }
 
-/// El historial de la sesión: el inyectado, el SQLite del proyecto o ninguno (`history = false`).
-///
-/// La búsqueda vectorial sólo se activa con un perfil de embeddings configurado y validado con
-/// `asn --test-embeddings`; en cualquier otro caso queda desactivada y se explica por qué.
 fn history_for<T: Terminal>(ctx: &Context, config: &Config, credentials: &ResolvedCredentials, term: &mut T) -> Arc<dyn History> {
-    if let Some(injected) = &ctx.history {
-        return injected.clone();
+    let (history, notice) = history_setup::history_for(&ctx.env, config, credentials, ctx.history.as_ref());
+    if let Some(notice) = notice {
+        term.say(&notice);
     }
-    if !config.history {
-        return Arc::new(NullHistory);
-    }
-    let store = match HistoryStore::open(&database_path(&config.repo, "memory")) {
-        Ok(store) => store,
-        Err(error) => {
-            term.say(&format!("No se pudo abrir el historial ({error}); continúo sin memoria de conversaciones."));
-            return Arc::new(NullHistory);
-        }
-    };
-    let Some(model) = config.embedding_model.as_deref().filter(|model| !model.is_empty()) else {
-        store.disable_vectors("Búsqueda vectorial desactivada; configura [agent].embedding_model o SPECNATIVE_AGENT_EMBEDDING_MODEL.");
-        return Arc::new(store);
-    };
-    let (key, base) = embedding_endpoint(ctx, config, || Some(credentials.clone()));
-    match key.filter(|key| !key.is_empty()) {
-        None => store.disable_vectors("No se pudo configurar embeddings (SecretResolutionError); el historial sigue activo."),
-        Some(key) if store.embedding_profile_was_tested(model, base.as_deref()) => {
-            let embedder = HttpEmbedder::new(key, model, base).with_call_history(store.clone());
-            store.configure_embeddings(Arc::new(embedder));
-        }
-        Some(_) => store.disable_vectors(
-            "Perfil de embeddings sin validar; ejecuta `asn --test-embeddings` para habilitar la búsqueda vectorial.",
-        ),
-    }
-    Arc::new(store)
+    history
 }
 
 async fn run_models<T: Terminal>(ctx: &Context, term: &mut T, config: &Config, credentials: &ResolvedCredentials) -> i32 {
