@@ -203,8 +203,10 @@ pub async fn run(args: ServerArgs, env: crate::env::Env) -> i32 {
             return 2;
         }
     };
-    let connector: Arc<crate::session_manager::ConnectorFactory<ProcessConnector>> =
-        Arc::new(|config| ProcessConnector::new(config.repo.clone(), config.mcp.clone()));
+    let provider = crate::cli::provider_config(&env);
+    let connector: Arc<crate::session_manager::ConnectorFactory<ProcessConnector>> = Arc::new(move |config| {
+        ProcessConnector::new(config.repo.clone(), config.mcp.clone()).with_provider(provider.clone())
+    });
     let manager = Arc::new(SessionManager::new(config, env, Arc::new(SystemRunner), failures.clone(), connector));
     let service = match AgentMcpServer::new(manager.clone()).serve(rmcp::transport::stdio()).await {
         Ok(service) => service,

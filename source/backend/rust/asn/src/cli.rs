@@ -15,7 +15,7 @@ use crate::history::History;
 use crate::history_setup;
 use crate::history_store::HistoryStore;
 use crate::mcp::discovery::McpRuntime;
-use crate::mcp::{ProcessConnector, SpecNativeMcp, resolve_project_repo};
+use crate::mcp::{ProcessConnector, ProviderConfig, SpecNativeMcp, provider, resolve_project_repo};
 use crate::mcp_check::check_agent_mcp;
 use crate::model::{ModelError, build_traced};
 use crate::process::CommandRunner;
@@ -472,8 +472,18 @@ fn eval_dir(ctx: &Context) -> PathBuf {
     ctx.env.get("TMPDIR").filter(|value| !value.is_empty()).map_or_else(std::env::temp_dir, PathBuf::from)
 }
 
-fn connector(config: &Config) -> ProcessConnector {
+fn connector(ctx: &Context, config: &Config) -> ProcessConnector {
     ProcessConnector::new(config.repo.clone(), config.mcp.clone().map(|m: McpRuntime| m))
+        .with_provider(provider_config(&ctx.env))
+}
+
+/// El proveedor remoto del MCP con las variables y el HOME del contexto, no los del proceso.
+pub(crate) fn provider_config(env: &Env) -> ProviderConfig {
+    let home = env.home().to_string_lossy().into_owned();
+    ProviderConfig::from_vars(
+        |name| if name == "HOME" { Some(home.clone()) } else { env.get(name).map(str::to_string) },
+        &provider::stderr_log,
+    )
 }
 
 async fn run_test_mcp<T: Terminal>(
@@ -489,7 +499,7 @@ async fn run_test_mcp<T: Terminal>(
             return 2;
         }
     };
-    let mcp = match SpecNativeMcp::connect(connector(config)).await {
+    let mcp = match SpecNativeMcp::connect(connector(ctx, config)).await {
         Ok(mcp) => mcp,
         Err(error) => {
             record(ctx, Failure::new("agent_mcp_test", &error).model(&credentials.model), config, Some(credentials));
@@ -533,7 +543,7 @@ async fn run_conversation<T: Terminal>(
     config: Config,
     credentials: ResolvedCredentials,
 ) -> i32 {
-    let mcp = match SpecNativeMcp::connect(connector(&config)).await {
+    let mcp = match SpecNativeMcp::connect(connector(ctx, &config)).await {
         Ok(mcp) => Arc::new(mcp),
         Err(error) => {
             record(ctx, Failure::new("asn_cli", &error).model(&credentials.model), &config, Some(&credentials));

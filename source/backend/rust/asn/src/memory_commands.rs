@@ -166,7 +166,7 @@ pub async fn run_index<T: Terminal>(cli: &Cli, action: &IndexAction, ctx: &Conte
             let stored = project_index::stored(&repo);
             // Sin índice legible no hay nada que comparar: no hace falta arrancar el MCP.
             let current = if matches!(stored, Stored::Built { .. }) {
-                match snapshot(cli, &repo, term).await {
+                match snapshot(cli, ctx, &repo, term).await {
                     Ok(snapshot) => Some(snapshot),
                     Err(code) => return code,
                 }
@@ -178,7 +178,7 @@ pub async fn run_index<T: Terminal>(cli: &Cli, action: &IndexAction, ctx: &Conte
             i32::from(!up_to_date)
         }
         IndexAction::Build => {
-            let captured = match snapshot(cli, &repo, term).await {
+            let captured = match snapshot(cli, ctx, &repo, term).await {
                 Ok(snapshot) => snapshot,
                 Err(code) => return code,
             };
@@ -209,12 +209,21 @@ pub async fn run_index<T: Terminal>(cli: &Cli, action: &IndexAction, ctx: &Conte
 }
 
 /// Pide el export al MCP y lee los documentos que declara. El error es el código de salida.
-async fn snapshot<T: Terminal>(cli: &Cli, repo: &Path, term: &mut T) -> Result<project_index::Snapshot, i32> {
+async fn snapshot<T: Terminal>(
+    cli: &Cli,
+    ctx: &Context,
+    repo: &Path,
+    term: &mut T,
+) -> Result<project_index::Snapshot, i32> {
     let explicit = match (&cli.mcp_python, &cli.mcp_script) {
         (Some(python), Some(script)) => Some(McpRuntime { python: python.clone(), script: script.clone() }),
         _ => None,
     };
-    let mcp = match SpecNativeMcp::connect(ProcessConnector::new(repo.to_path_buf(), explicit)).await {
+    let mcp = match SpecNativeMcp::connect(
+        ProcessConnector::new(repo.to_path_buf(), explicit).with_provider(crate::cli::provider_config(&ctx.env)),
+    )
+    .await
+    {
         Ok(mcp) => mcp,
         Err(error) => {
             term.say(&format!("No se pudo conectar con el MCP de SpecNative: {error}"));

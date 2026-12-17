@@ -1,13 +1,15 @@
 //! `asn-mcp`: lanza el servidor MCP del framework con la misma resolución que `asn`.
 //!
 //! Los clientes de IA (Codex, Claude, opencode) registran este comando para no depender de una ruta
-//! concreta. Nunca arranca un servidor propio: si no hay ninguno, explica cómo instalarlo.
+//! concreta. Nunca arranca un servidor propio: sin MCP del proyecto ni global descarga el del último
+//! release verificado ([`crate::mcp::provider`]) y, si tampoco puede, explica cómo instalarlo.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::mcp::command::{McpCommand, NO_MCP_MESSAGE, resolve_command_with};
 use crate::mcp::discovery::{McpRuntime, find_global_mcp, resolve_project_repo};
+use crate::mcp::provider::{self, ProviderConfig};
 use crate::ports::McpError;
 
 /// Separa `--repo` del resto, que viaja intacto al servidor (como `parse_known_args` del piloto).
@@ -52,21 +54,38 @@ pub fn run(args: &[OsString]) -> i32 {
     use std::os::unix::process::CommandExt;
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    match plan(args, &cwd, find_global_mcp) {
+    match plan(args, &cwd, find_global_mcp).or_else(|error| match error {
+        McpError::NotFound(_) => plan(args, &cwd, remote_runtime),
+        other => Err(other),
+    }) {
         Ok(command) => {
             // Sin cambiar de directorio: el servidor recibe el repositorio con `--repo`.
             let error = std::process::Command::new(&command.program).args(&command.args).exec();
             eprintln!("asn-mcp: no se pudo iniciar {}: {error}", command.program.display());
             2
         }
-        Err(McpError::NotFound(_)) => {
-            eprintln!("asn-mcp: {NO_MCP_MESSAGE}");
+        Err(McpError::NotFound(message)) => {
+            eprintln!("asn-mcp: {}", if message.is_empty() { NO_MCP_MESSAGE } else { &message });
             2
         }
         Err(error) => {
             eprintln!("asn-mcp: {error}");
             2
         }
+    }
+}
+
+/// Tercer escalón para el lanzador síncrono; los motivos de un fallo ya quedan en stderr.
+fn remote_runtime() -> Option<McpRuntime> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
+    let config = ProviderConfig::from_env(&provider::stderr_log);
+    match runtime.block_on(provider::remote_runtime(&config, &provider::stderr_log)) {
+        Ok(found) => Some(found),
+        Err(McpError::NotFound(message)) if message != NO_MCP_MESSAGE => {
+            provider::stderr_log(&message);
+            None
+        }
+        Err(_) => None,
     }
 }
 

@@ -17,6 +17,7 @@ use tokio::sync::Mutex;
 
 use super::command::{McpCommand, resolve_command};
 use super::discovery::McpRuntime;
+use super::provider::{self, ProviderConfig};
 use crate::ports::{McpError, McpPort};
 
 /// Herramientas de lectura que puede usar el modelo.
@@ -81,21 +82,37 @@ pub trait Connector: Send + Sync {
 pub struct ProcessConnector {
     repo: std::path::PathBuf,
     explicit: Option<McpRuntime>,
+    provider: Option<ProviderConfig>,
 }
 
 impl ProcessConnector {
+    /// Con el proveedor remoto configurado por las variables del proceso.
     pub fn new(repo: impl Into<std::path::PathBuf>, explicit: Option<McpRuntime>) -> Self {
-        Self { repo: repo.into(), explicit }
+        Self { repo: repo.into(), explicit, provider: None }
     }
 
-    fn command(&self, extra: &[&str]) -> Result<McpCommand, McpError> {
-        resolve_command(&self.repo, self.explicit.as_ref(), extra)
+    /// Fija la configuración del tercer escalón (descarga del release).
+    pub fn with_provider(mut self, provider: ProviderConfig) -> Self {
+        self.provider = Some(provider);
+        self
+    }
+
+    /// Indicado, del proyecto, global y, si no hay ninguno, el release verificado.
+    async fn command(&self, extra: &[&str]) -> Result<McpCommand, McpError> {
+        match resolve_command(&self.repo, self.explicit.as_ref(), extra) {
+            Err(McpError::NotFound(_)) => {
+                let config = self.provider.clone().unwrap_or_else(|| ProviderConfig::from_env(&provider::stderr_log));
+                let runtime = provider::remote_runtime(&config, &provider::stderr_log).await?;
+                Ok(McpCommand::new(&runtime, &self.repo, extra))
+            }
+            other => other,
+        }
     }
 }
 
 impl Connector for ProcessConnector {
     async fn connect(&self, extra: &[&str]) -> Result<McpConnection, McpError> {
-        let command = self.command(extra)?;
+        let command = self.command(extra).await?;
         let process = tokio::process::Command::new(&command.program).configure(|cmd| {
             cmd.args(&command.args).current_dir(&command.cwd);
         });

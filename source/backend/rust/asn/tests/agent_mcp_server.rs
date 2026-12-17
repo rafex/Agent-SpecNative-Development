@@ -202,6 +202,8 @@ async fn spawn_binary(home: &Path, args: &[&str]) -> McpConnection {
             .env("XDG_STATE_HOME", home.join("state"))
             .env("XDG_DATA_HOME", home.join("data"))
             .env("XDG_CONFIG_HOME", home.join("config"))
+            .env("XDG_CACHE_HOME", home.join("cache"))
+            .env("SPECNATIVE_MCP_UPDATE", "never")
             .env_remove("SPECNATIVE_AGENT_MODEL")
             .env_remove("SPECNATIVE_AGENT_API_BASE")
             .env_remove("OPENAI_API_KEY");

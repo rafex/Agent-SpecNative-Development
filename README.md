@@ -44,8 +44,9 @@ ASN no incluye servidor MCP propio: usa el del framework. Orden de búsqueda:
 el **MCP global** que instala el framework una vez por usuario
 (`python3 install.py --global`, queda en
 `${XDG_DATA_HOME:-~/.local/share}/specnative`). Si no hay ninguno, `asn-mcp`
-termina con un mensaje que explica cómo instalar el global (la descarga
-verificada de un release está pendiente, TASK-AGENTE-SPECNATIV-0037). Para
+descarga el MCP del último release verificando su SHA-256 y lo cachea en
+`~/.cache/asn/mcp` (con un `git clone` y la última copia cacheada como
+respaldo); si tampoco puede, explica cómo instalar el global. Para
 guardar los cambios aprobados ASN necesita un framework con herramientas de
 escritura (`--enable-write-tools`); con uno más antiguo avisa y dice cómo
 actualizarlo.

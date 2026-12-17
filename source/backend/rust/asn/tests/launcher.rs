@@ -13,6 +13,9 @@ fn launcher(home: &Path, cwd: &Path, args: &[&str]) -> Output {
         // Sin MCP global: el HOME y el directorio de datos son los de la prueba.
         .env("HOME", home)
         .env("XDG_DATA_HOME", home.join("data"))
+        // Ni descarga del release ni caché del usuario: las pruebas no salen a la red.
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        .env("SPECNATIVE_MCP_UPDATE", "never")
         .output()
         .unwrap()
 }

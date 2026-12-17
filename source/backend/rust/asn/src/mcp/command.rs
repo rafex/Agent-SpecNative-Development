@@ -7,7 +7,7 @@ use super::discovery::{McpRuntime, find_global_mcp, find_local_mcp};
 use crate::ports::McpError;
 
 /// Mensaje cuando no hay ningún MCP disponible.
-pub const NO_MCP_MESSAGE: &str = "no se encontró el servidor MCP de SpecNative.\n\
+pub const NO_MCP_MESSAGE: &str = "no se encontró el servidor MCP de SpecNative ni se pudo descargar del último release.\n\
 Instálalo una vez para tu usuario con el instalador del framework:\n    python3 install.py --global\n\
 (https://github.com/rafex/SpecNative-Development/releases). También puedes indicar uno con\n\
 --mcp-python y --mcp-script, o dejarlo en .specnative/specnative_mcp.py.";
@@ -21,7 +21,7 @@ pub struct McpCommand {
 }
 
 impl McpCommand {
-    fn new(runtime: &McpRuntime, repo: &Path, extra: &[&str]) -> Self {
+    pub(crate) fn new(runtime: &McpRuntime, repo: &Path, extra: &[&str]) -> Self {
         let mut args: Vec<OsString> =
             vec![runtime.script.clone().into_os_string(), "--repo".into(), repo.as_os_str().to_owned()];
         args.extend(extra.iter().map(OsString::from));
@@ -40,8 +40,8 @@ fn project_python(repo: &Path) -> PathBuf {
 
 /// Elige el MCP del framework: el indicado, el del proyecto o el global del usuario.
 ///
-/// La descarga de un release verificado (el tercer escalón del piloto) queda para
-/// TASK-AGENTE-SPECNATIV-0037.
+/// Si no hay ninguno devuelve `NotFound`; el tercer escalón, la descarga verificada del último
+/// release ([`super::provider`]), es asíncrono y lo aplican quienes lanzan el proceso.
 pub fn resolve_command(repo: &Path, explicit: Option<&McpRuntime>, extra: &[&str]) -> Result<McpCommand, McpError> {
     resolve_command_with(repo, explicit, extra, find_global_mcp)
 }

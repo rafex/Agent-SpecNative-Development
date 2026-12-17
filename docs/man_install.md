@@ -20,8 +20,9 @@ just install
 `uv tool uninstall specnative-agent-pilot` o renombra sus enlaces.
 
 ASN usa el MCP del framework: el del proyecto (`.specnative/specnative_mcp.py`)
-o el global que instala `python3 install.py --global`. Actualizar el framework
-no requiere reinstalar ASN.
+o el global que instala `python3 install.py --global`; sin ninguno de los dos,
+descarga y verifica el del último release (ver `man_asn`). Actualizar el
+framework no requiere reinstalar ASN.
 
 Para integrar un proyecto con Codex, Claude y OpenCode sin usar Just:
 

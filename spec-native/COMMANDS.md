@@ -59,8 +59,10 @@ sus ejecutables tapan a los de Rust en el `PATH`: desinstálalo con
 `uv tool uninstall specnative-agent-pilot` o renombra sus enlaces.
 
 El MCP de SpecNative se busca en este orden: `--mcp-python`/`--mcp-script`,
-`.specnative/specnative_mcp.py` del proyecto y el global de
-`install.py --global` (`~/.local/share/specnative/`).
+`.specnative/specnative_mcp.py` del proyecto, el global de
+`install.py --global` (`~/.local/share/specnative/`) y, por último, el del
+último release descargado y verificado en `~/.cache/asn/mcp`
+(`SPECNATIVE_MCP_UPDATE=auto|never|force`, `SPECNATIVE_MCP_CACHE_TTL`).
 
 ## CI en contenedor (regla 06)
 

@@ -8,7 +8,7 @@
 ## Frameworks y protocolos
 
 - **Agente**: crate `asn` en `source/backend/rust/asn/`, Rust edition 2024, con `rig-core`/`rig-agent`/`rig-rmcp` fijados a `=0.47.2` (la serie 0.4x cambia de API entre minors) y `rmcp` 3.x. `Cargo.lock` se versiona.
-- **MCP**: cliente por stdio hacia el servidor SpecNative del framework (el del proyecto o el global de `install.py --global`); `asn-agent-mcp` expone el agente como servidor MCP por stdio con rmcp (el transporte sse del piloto no existe en Rust).
+- **MCP**: cliente por stdio hacia el servidor SpecNative del framework (el del proyecto, el global de `install.py --global` o el del último release, verificado por SHA-256 y cacheado); `asn-agent-mcp` expone el agente como servidor MCP por stdio con rmcp (el transporte sse del piloto no existe en Rust).
 - **Modelo**: endpoint compatible con OpenAI, configurable por variables de entorno o archivo local.
 - **Transporte**: CLI interactivo y stdio/JSON como frontera futura.
 

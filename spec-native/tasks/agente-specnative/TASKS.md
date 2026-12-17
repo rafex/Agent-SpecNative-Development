@@ -719,7 +719,7 @@ Comparar el piloto y el binario con los mismos escenarios, añadir cargo al CI (
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0037"
 title = "Rust: proveedor remoto del MCP (release verificado, caché y fallback Git)"
-state = "todo"
+state = "done"
 priority = "p2"
 owner = "rafex"
 labels = []
@@ -727,6 +727,7 @@ dependencies = ["TASK-AGENTE-SPECNATIV-0031"]
 expected_files = []
 close_criteria = "Sin MCP local ni global, asn obtiene un MCP verificado por SHA-256, lo cachea y lo reutiliza hasta que expira; ante fallo de red usa la copia cacheada."
 validation = ["cargo test provider", "asn --test-mcp --repo ."]
+completion_evidence = ["make ci (rustfmt, clippy -D warnings, pruebas en Podman, sin MCP global) y cargo test pasan con 272 pruebas. src/mcp/provider.rs porta mcp_provider.py del piloto: release latest de GitHub con digest SHA-256 obligatorio, caché XDG ($XDG_CACHE_HOME/asn/mcp o SPECNATIVE_MCP_CACHE_DIR) escrita de forma atómica con metadata.json y verificada al leerla, SPECNATIVE_MCP_UPDATE=auto|never|force, SPECNATIVE_MCP_CACHE_TTL (24 h), fallback a git clone --depth 1 de main y a la última copia cacheada. Lo usan asn (ProcessConnector), asn-mcp y asn-agent-mcp cuando no hay MCP indicado, del proyecto ni global. Diferencia con el piloto: el piloto ejecutaba la copia con su propio Python (que tenía mcp); el binario usa .venv/bin/python3 de la caché o python3 y comprueba antes que importe mcp.server.fastmcp, explicando cómo crear el venv si no. tests/mcp_provider.rs (7) contra un servidor HTTP local y un repositorio Git local: descarga verificada y reutilizada, force, digest incorrecto sin escritura, caché caducada usada sin red, never sin red, clon Git sin restos, Python sin mcp, y asn-mcp lanzando la copia cacheada. Una sonda temporal confirmó que ninguna prueba contacta con GitHub. Real: con XDG_DATA_HOME vacío (sin MCP global) y --repo . (sin MCP de proyecto), asn --test-mcp descargó v0.11.0 con digest 8497b2f6… idéntico al global; sin mcp en python3 mostró las instrucciones; con un venv con mcp pasó contra Groq (openai/gpt-oss-120b, 2 peticiones) dos veces, la segunda reutilizando la caché."]
 ```
 
 Portar mcp_provider.py: descargar specnative_mcp.py del último release con verificación SHA-256, caché XDG con TTL (SPECNATIVE_MCP_UPDATE=auto|never|force, SPECNATIVE_MCP_CACHE_TTL), fallback a git clone y a la última copia cacheada. Es el tercer escalón de resolve_command, tras el MCP del proyecto y el global.
