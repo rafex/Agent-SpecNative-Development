@@ -159,6 +159,21 @@ async fn template_commands_list_validate_and_require_approval() {
 }
 
 #[tokio::test]
+async fn a_rejected_template_or_one_only_mentioned_in_conversation_changes_nothing() {
+    let f = fixture(vec![MockTurn::text("¿Qué fallo quieres corregir?")], "gpt-x", false).await;
+
+    let pending = f.session.message("/template bug-fix").await.unwrap();
+    let rejected = f.session.reject(&pending.approval_token.unwrap()).unwrap();
+    assert_eq!(rejected.status, Status::Rejected);
+
+    // Nombrar una plantilla sin el comando es conversación normal: va al modelo y no propone nada.
+    let talk = f.session.message("Usa la plantilla bug-fix para esto").await.unwrap();
+    assert_eq!(talk.status, Status::Question);
+    assert_eq!(f.model.requests().len(), 1);
+    assert!(f.writes().is_empty(), "ni el rechazo ni la mención aplican la plantilla");
+}
+
+#[tokio::test]
 async fn the_context_depends_on_the_spec_and_the_model_family() {
     let existing = fixture(vec![MockTurn::text("ok")], "gpt-x", true).await;
     let snapshot = existing.calls().into_iter().find(|(n, _)| n == "context_snapshot").unwrap();

@@ -86,6 +86,19 @@ fn rejected(args: &[&str]) -> bool {
 }
 
 #[test]
+fn the_version_carries_the_git_commit_and_needs_no_configuration() {
+    // Sale en el análisis de argumentos: antes de leer configuración o credenciales.
+    let error = Cli::try_parse_from(["asn", "--version"]).unwrap_err();
+    assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
+    let shown = error.to_string();
+    assert!(shown.starts_with(&format!("asn {}", env!("CARGO_PKG_VERSION"))), "{shown}");
+    let hash = env!("ASN_GIT_HASH");
+    if !hash.is_empty() {
+        assert_eq!(shown.trim(), format!("asn {}+g{hash}", env!("CARGO_PKG_VERSION")));
+    }
+}
+
+#[test]
 fn incompatible_flags_are_rejected_by_the_parser() {
     assert!(rejected(&["--test", "--test-mcp"]));
     assert!(rejected(&["--test-mcp", "--test-embeddings"]));

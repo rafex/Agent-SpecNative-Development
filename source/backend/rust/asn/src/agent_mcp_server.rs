@@ -132,7 +132,7 @@ impl<C: Connector + 'static> ServerHandler for AgentMcpServer<C> {
 
 /// Argumentos de `asn-agent-mcp` (los mismos que el servidor del piloto).
 #[derive(Debug, clap::Parser)]
-#[command(name = "asn-agent-mcp", version, about = "Servidor MCP del agente ASN")]
+#[command(name = "asn-agent-mcp", version = env!("ASN_VERSION"), about = "Servidor MCP del agente ASN")]
 pub struct ServerArgs {
     /// Repositorio destino.
     #[arg(long)]

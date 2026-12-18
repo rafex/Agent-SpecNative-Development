@@ -162,9 +162,11 @@ Excluye:
 - Dada una sesión del agente, cuando se efectúa una llamada al modelo, entonces
   el eval conserva el request JSON, la respuesta/error y la latencia sin headers
   de autenticación, y su ruta queda disponible en CLI y en `agent_session_start`.
-- Dada una respuesta HTTP 400 de Groq por no llamar una herramienta, cuando ASN
-  reintenta, entonces smolagents serializa correctamente el mensaje y el
-  contador refleja sólo las llamadas que llegaron al cliente del proveedor.
+- Dada una respuesta HTTP 400 de Groq porque no pudo interpretar una llamada a
+  herramienta (`tool_use_failed`), cuando ASN reintenta, entonces reenvía la
+  misma petición sin esperar, cada intento que llega al proveedor queda como una
+  llamada en el eval y, tras tres intentos fallidos, el error llega al usuario
+  sin credenciales.
 - Dado un paquete ASN construido desde un commit Git, cuando el usuario ejecuta
   `asn --version`, entonces se muestra una versión que incluye el hash de ese
   commit antes de cargar credenciales o configuración.
@@ -191,12 +193,12 @@ Excluye:
 
 - El contrato y la disponibilidad del MCP de SpecNative condicionan la
   actualización canónica de documentos.
-- Rust se adopta como dirección preferida, pero la versión exacta y las
-  dependencias se fijarán al implementar el MVP.
+- ASN está implementado en Rust con Rig 0.47 y rmcp (DEC-0007); Rig se fija a
+  una versión exacta porque su API aún cambia entre versiones menores.
 - La elección del proveedor de modelo queda abierta; debe probarse con un
-  adaptador mínimo antes de convertirla en decisión persistente. El piloto usa
-  `sqlite-vec` como extensión precargable; la búsqueda semántica requiere que el
-  endpoint de chat admita embeddings y su falla sólo desactiva esa búsqueda.
+  adaptador mínimo antes de convertirla en decisión persistente. ASN registra
+  `sqlite-vec` dentro del binario; la búsqueda semántica requiere un endpoint de
+  embeddings y su falla sólo desactiva esa búsqueda.
 - La detección de intención debe distinguir con precisión una petición de
   ayuda de una orden explícita de plantilla.
 - Los binarios externos `sops`, `age` y `gopass` son opcionales; sólo se
