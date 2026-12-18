@@ -195,3 +195,56 @@ fn the_hybrid_search_fuses_words_and_meaning_and_needs_vectors() {
     assert_eq!(hits[0].heading, "Pagos > Reembolsos", "{hits:?}");
     assert!(hits.windows(2).all(|pair| pair[0].score >= pair[1].score), "ordenados por la fusión");
 }
+
+/// Lo que publica docs/sqlite-contract.md sobre la caché y las tablas `vec0` (TASK-BUSQUEDA-SEMANT-0006).
+#[test]
+fn the_cache_and_the_level_tables_follow_the_published_contract() {
+    use sha2::{Digest, Sha256};
+
+    let repo = tempfile::tempdir().unwrap();
+    project_index::build(repo.path(), &snapshot(&[("spec-native/specs/salas/SPEC.md", SALAS)])).unwrap();
+    let embedder = FakeEmbedder::new();
+    let report = project_vectors::vectorize(repo.path(), &embedder).unwrap();
+
+    // Huella: 20 hex del SHA-256 de «api_base \0 modelo».
+    let digest = Sha256::digest(b"http://embeddings.invalid/v1\0falso");
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(report.fingerprint, hex[..20]);
+
+    asn::sqlite_ext::register_vec();
+    let connection = rusqlite::Connection::open(project_index::index_path(repo.path())).unwrap();
+    // text_hash = SHA-256 de «heading \n text», y el vector, float32 little-endian de ese texto.
+    let (heading, text, hash, blob, dimension): (String, String, String, Vec<u8>, i64) = connection
+        .query_row(
+            "SELECT c.heading, c.text, c.text_hash, e.vector, e.dimension FROM chunks c \
+             JOIN embeddings e ON e.text_hash = c.text_hash AND e.fingerprint = ? WHERE c.level = 'paragraph' LIMIT 1",
+            [&report.fingerprint],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        )
+        .unwrap();
+    let hashed: String =
+        Sha256::digest(format!("{heading}\n{text}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hash, hashed);
+    assert_eq!((blob.len(), dimension), (4 * DIMENSION, DIMENSION as i64));
+    let decoded: Vec<f32> = blob.chunks(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+    assert_eq!(decoded, embedder.embed(&format!("{heading}\n{text}")).unwrap());
+
+    // Una tabla vec0 por nivel; rowid = id del fragmento y parent_id el de chunks (0 si no tiene).
+    for level in ["document", "heading", "paragraph"] {
+        let table = format!("chunk_vectors_{level}_{}", report.fingerprint);
+        let mismatched: i64 = connection
+            .query_row(
+                &format!(
+                    "SELECT count(*) FROM {table} v JOIN chunks c ON c.id = v.rowid \
+                     WHERE c.level != ? OR coalesce(c.parent_id, 0) != v.parent_id"
+                ),
+                [level],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let rows: i64 = connection.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
+        let expected: i64 =
+            connection.query_row("SELECT count(*) FROM chunks WHERE level = ?", [level], |row| row.get(0)).unwrap();
+        assert_eq!((mismatched, rows), (0, expected), "{table}");
+    }
+}

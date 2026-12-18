@@ -121,12 +121,13 @@ qué margen.
 ```toml
 id = "TASK-BUSQUEDA-SEMANT-0006"
 title = "Contrato SQLite con FTS5 y vectores"
-state = "todo"
+state = "done"
 priority = "p2"
 owner = "rafex"
 labels = ["rust", "docs"]
 dependencies = ["TASK-BUSQUEDA-SEMANT-0004"]
-expected_files = ["docs/sqlite-contract.md", "pilot/tests/test_sqlite_contract.py"]
+expected_files = ["docs/sqlite-contract.md", "source/backend/rust/asn/src/database.rs"]
 close_criteria = "El contrato documenta FTS5 como requisito, los tres niveles y su padre, las tablas vec0 por nivel y huella fuera de user_version, la caché de embeddings y el formato float32 little-endian, y su esquema publicado sigue coincidiendo con los .sql."
-validation = ["pytest -q pilot/tests/test_sqlite_contract.py"]
+validation = ["cargo test --manifest-path source/backend/rust/asn/Cargo.toml --lib the_schema_matches_what_the_contract_publishes"]
+completion_evidence = ["docs/sqlite-contract.md: nueva sección «Búsqueda en el índice: FTS5 y vectores» con FTS5 como requisito (chunks_fts sobre paragraphs, unicode61 remove_diacritics 2, bm25 5/1), los tres niveles de chunks y su parent_id, text_hash = SHA-256 de «heading\\ntext» (lo que se vectoriza), la caché embeddings con vector float32 little-endian sin cabecera y la fórmula de la huella, las tablas chunk_vectors_<nivel>_<huella> (vec0 con parent_id, rowid = id del fragmento) fuera de user_version y las claves vector_* de meta; introducción y sección de tablas fuera de user_version actualizadas a Rust. La validación pytest del piloto retirado (DEC-0009) se sustituye en la tarea por la prueba Rust database::tests::the_schema_matches_what_the_contract_publishes, que pasa con el bloque index regenerado (user_version 3, tabla embeddings). Nueva prueba tests/project_vectors.rs::the_cache_and_the_level_tables_follow_the_published_contract comprueba huella, text_hash, formato del vector, dimensión y, por nivel, rowid/parent_id/número de filas. make ci (Podman) pasa con 298 pruebas."]
 ```
