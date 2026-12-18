@@ -161,7 +161,7 @@ Llevar al framework lo que el agente necesita del fork: write_spec y write_tasks
 ```toml
 id = "TASK-CONTEXTO-EFICIEN-0008"
 title = "Publicar release del framework con herramientas de escritura y brief()"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
@@ -169,6 +169,7 @@ dependencies = ["TASK-CONTEXTO-EFICIEN-0007"]
 expected_files = []
 close_criteria = "Existe un release del framework que incluye brief(), context_snapshot compacto y --enable-write-tools, con el asset specnative_mcp.py y su digest sha256 anotados en esta tarea."
 validation = ["gh release view <tag>", "python3 dist/specnative_mcp.py --help"]
+completion_evidence = ["Release v0.11.0 de rafex/SpecNative-Development, publicada el 2026-12-16 con autorización explícita del usuario (gh release view v0.11.0). Assets y digest: specnative_mcp.py sha256:8497b2f6a555d8731bfd19971a22e610ab7be8238cfb0ccfef31031c9834daf6; install.py sha256:b01e8a9b59530eacbe0b4270ec0d5eecf322e3c72d823e6092533f8c06b786b2; check_duplication.py sha256:1b2a557f00bedeaff92c909f33dfe6285b3d49443d19c99556063187bc798e3c. El asset incluye brief(), context_snapshot con budget_tokens (compacto por omisión, full=true para el documento completo) y --enable-write-tools con write_spec y write_tasks; python3 specnative_mcp.py --help lista --enable-write-tools y --profile. ASN lo verifica por ese digest al descargarlo (TASK-AGENTE-SPECNATIV-0037) y el MCP global instalado es idéntico."]
 ```
 
 Requiere autorización explícita del usuario: crea una release pública del framework (tag y assets install.py y specnative_mcp.py con SHA-256). Registrar el tag y el digest para fijarlos en el agente (TASK-CONTEXTO-EFICIEN-0004). No la ejecuta el agente por su cuenta.
