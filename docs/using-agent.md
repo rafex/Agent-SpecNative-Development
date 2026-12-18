@@ -114,7 +114,9 @@ la persistencia con `SPECNATIVE_AGENT_HISTORY=false`.
 La búsqueda semántica usa `sqlite-vec` y permite un modelo, URL base y clave
 independientes del chat: `[agent].embedding_model`,
 `[agent].embedding_api_base` y opcionalmente `[agent].embedding_api_key_env`.
-La clave reutiliza la de chat si no se configura un nombre de variable aparte.
+La clave reutiliza la de chat si no se configura un nombre de variable aparte;
+con `[agent].embedding_no_api_key = true` (o `--embedding-no-api-key`) no se usa
+ninguna, para endpoints locales que no la piden.
 Ejecuta `asn --test-embeddings` para validar endpoint y modelo, y obtener la
 dimensión sin imprimir la clave ni el vector. Una prueba exitosa registra la
 huella validada en SQLite; ASN sólo habilita ese perfil. Tras un cambio de

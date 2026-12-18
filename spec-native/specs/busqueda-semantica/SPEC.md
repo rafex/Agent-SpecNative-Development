@@ -3,13 +3,13 @@
 ```toml
 artifact_type = "spec"
 id            = "SPEC-0004"
-state         = "active"
+state         = "done"
 owner         = "rafex"
 created_at    = "2026-12-16"
-updated_at    = "2026-12-16"
+updated_at    = "2026-12-18"
 replaces      = "none"
 related_tasks = ["TASK-BUSQUEDA-SEMANT-0001", "TASK-BUSQUEDA-SEMANT-0002", "TASK-BUSQUEDA-SEMANT-0003", "TASK-BUSQUEDA-SEMANT-0004", "TASK-BUSQUEDA-SEMANT-0005", "TASK-BUSQUEDA-SEMANT-0006"]
-related_decisions = ["DEC-0004", "DEC-0005", "DEC-0003"]
+related_decisions = ["DEC-0004", "DEC-0005", "DEC-0003", "DEC-0011"]
 artifacts     = ["source/backend/rust/asn/src/vectors.rs", "source/backend/rust/asn/src/history_vectors.rs", "source/backend/rust/asn/src/project_index.rs", "source/backend/rust/asn/resources/sql/index/", "docs/sqlite-contract.md"]
 validation    = ["make check", "specnative validate"]
 ```
@@ -48,10 +48,11 @@ palabras, ambos dentro del mismo archivo SQLite.
   una tabla `vec0` por nivel y huella. Los embeddings se guardan en una caché por
   hash de texto y huella, de modo que reconstruir el índice sólo calcula los
   fragmentos nuevos o modificados.
-- **RF-5.** Con embeddings, la búsqueda sigue la estrategia jerárquica de DEC-0005:
-  el documento es la clave, luego se elige el título dentro de los documentos
-  elegidos y por último el párrafo dentro de esos títulos. Devuelve párrafos con
-  su ruta y su título.
+- **RF-5.** Con embeddings, la búsqueda por omisión es híbrida (DEC-0011): los
+  párrafos por palabras y por significado, fusionados por rangos recíprocos. La
+  estrategia jerárquica de DEC-0005 (documento, luego título dentro de los
+  documentos elegidos y por último párrafo dentro de esos títulos) y la plana
+  quedan como modos explícitos. Devuelve párrafos con su ruta y su título.
 - **RF-6.** Un conjunto de consultas con la respuesta esperada mide FTS5, un
   fragmento plano por sección y la estrategia jerárquica, y esa medición decide
   qué se activa por defecto.

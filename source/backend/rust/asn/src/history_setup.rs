@@ -20,6 +20,14 @@ pub fn embedding_endpoint(
     config: &Config,
     chat: impl FnOnce() -> Option<ResolvedCredentials>,
 ) -> (Option<String>, Option<String>) {
+    if config.embedding_no_api_key {
+        // Sin credencial: sólo hace falta el proveedor de chat si tampoco hay URL de embeddings.
+        let base = config.embedding_api_base.clone().or_else(|| {
+            let resolved = if config.api_base.is_none() { chat() } else { None };
+            resolved.map_or_else(|| config.api_base.clone(), |credentials| credentials.api_base)
+        });
+        return (Some(String::new()), base);
+    }
     let override_var = config.embedding_api_key_env.as_deref().filter(|name| !name.is_empty());
     let mut key = override_var.and_then(|name| env.get(name)).map(str::to_owned);
     let needs_chat =
@@ -31,7 +39,35 @@ pub fn embedding_endpoint(
     let base = config.embedding_api_base.clone().or_else(|| {
         resolved.as_ref().map_or_else(|| config.api_base.clone(), |credentials| credentials.api_base.clone())
     });
-    (key, base)
+    (key.filter(|key| !key.is_empty()), base)
+}
+
+/// El embedder del perfil configurado y probado con `asn --test-embeddings`, o por qué no lo hay.
+///
+/// Lo usa el índice del proyecto. Con el historial desactivado no hay dónde se anotó la prueba,
+/// así que basta con que el perfil esté configurado.
+pub fn tested_embedder(
+    env: &Env,
+    config: &Config,
+    chat: impl FnOnce() -> Option<ResolvedCredentials>,
+) -> Result<HttpEmbedder, String> {
+    let Some(model) = config.embedding_model.as_deref().filter(|model| !model.is_empty()) else {
+        return Err(
+            "no hay perfil de embeddings: configura [agent].embedding_model o SPECNATIVE_AGENT_EMBEDDING_MODEL".into(),
+        );
+    };
+    let (key, base) = embedding_endpoint(env, config, chat);
+    let Some(key) = key else {
+        return Err("falta la credencial del endpoint de embeddings".into());
+    };
+    if config.history {
+        let tested = HistoryStore::open(&database_path(&config.repo, "memory"))
+            .is_ok_and(|store| store.embedding_profile_was_tested(model, base.as_deref()));
+        if !tested {
+            return Err("el perfil de embeddings no está validado: ejecuta `asn --test-embeddings`".into());
+        }
+    }
+    Ok(HttpEmbedder::new(key, model, base))
 }
 
 /// El historial de la sesión, y un aviso si no se pudo abrir.
@@ -65,7 +101,7 @@ pub fn history_for(
         return (Arc::new(store), None);
     };
     let (key, base) = embedding_endpoint(env, config, || Some(credentials.clone()));
-    match key.filter(|key| !key.is_empty()) {
+    match key {
         None => store
             .disable_vectors("No se pudo configurar embeddings (SecretResolutionError); el historial sigue activo."),
         Some(key) if store.embedding_profile_was_tested(model, base.as_deref()) => {

@@ -216,6 +216,22 @@ async fn index_search_and_status_without_an_index_exit_with_one_and_do_not_need_
     assert!(out.contains(".specnative/agent/index.sqlite3: no existe: ejecuta `asn index build`"), "{out}");
 }
 
+#[tokio::test]
+async fn index_eval_reads_the_query_set_and_needs_a_built_index() {
+    let h = harness(&[]);
+    let repo = h.repo.path().to_str().unwrap();
+    let set = h.repo.path().join("consultas.json");
+    std::fs::write(&set, r#"{"queries": [{"query": "algo", "expected": [{"path": "a.md"}]}]}"#).unwrap();
+    let (code, out) = run_cli(&h, &["index", "eval", set.to_str().unwrap(), "--repo", repo]).await;
+    assert_eq!(code, 1);
+    assert!(out.contains("No se puede evaluar: el índice no existe"), "{out}");
+
+    std::fs::write(&set, "no es json").unwrap();
+    let (code, out) = run_cli(&h, &["index", "eval", set.to_str().unwrap(), "--repo", repo]).await;
+    assert_eq!(code, 2);
+    assert!(out.contains("No se pudo leer el conjunto de evaluación"), "{out}");
+}
+
 fn embedding_reply(vector: &[f32]) -> String {
     json!({"data": [{"embedding": vector, "index": 0}], "usage": {"prompt_tokens": 6, "total_tokens": 6}}).to_string()
 }
@@ -226,9 +242,10 @@ async fn test_embeddings_requires_a_model_and_a_credential() {
     let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
     assert_eq!(code, 2);
     assert!(
-        out.contains("Falló la validación de embeddings: Falta la credencial del endpoint de embeddings."),
+        out.contains("Falló la validación de embeddings: Falta la credencial del endpoint de embeddings;"),
         "{out}"
     );
+    assert!(out.contains("--embedding-no-api-key"), "dice cómo declarar un endpoint sin clave: {out}");
     let h = harness(&[("OPENAI_API_KEY", "k-123456789"), ("SPECNATIVE_AGENT_API_BASE", "http://127.0.0.1:9/v1")]);
     let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
     assert_eq!(code, 2);
@@ -265,6 +282,31 @@ async fn test_embeddings_validates_the_endpoint_and_marks_the_profile_as_tested(
     let store = HistoryStore::open(&memory_path(&h)).unwrap();
     assert!(store.embedding_profile_was_tested("embed-x", Some(&base)));
     assert!(!store.embedding_profile_was_tested("embed-x", Some("http://otra/v1")));
+}
+
+#[tokio::test]
+async fn an_endpoint_without_a_key_is_validated_without_an_authorization_header() {
+    use asn::history_store::HistoryStore;
+
+    // Por la variable: sin ninguna credencial configurada, ni la del chat.
+    let (base, log) = serve(vec![(200, embedding_reply(&[1.0, 0.0])), (200, embedding_reply(&[1.0, 0.0]))]).await;
+    let h = harness(&[
+        ("SPECNATIVE_AGENT_EMBEDDING_MODEL", "local-embed"),
+        ("SPECNATIVE_AGENT_EMBEDDING_API_BASE", &base),
+        ("SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY", "true"),
+    ]);
+    let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Embeddings validados: modelo `local-embed`"), "{out}");
+    assert!(!log.lock().unwrap()[0].headers.to_lowercase().contains("authorization"));
+    assert!(HistoryStore::open(&memory_path(&h)).unwrap().embedding_profile_was_tested("local-embed", Some(&base)));
+
+    // Por la opción, con la misma configuración salvo la variable.
+    let h =
+        harness(&[("SPECNATIVE_AGENT_EMBEDDING_MODEL", "local-embed"), ("SPECNATIVE_AGENT_EMBEDDING_API_BASE", &base)]);
+    let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--embedding-no-api-key", "--test-embeddings"]).await;
+    assert_eq!(code, 0, "{out}");
+    assert!(!log.lock().unwrap()[1].headers.to_lowercase().contains("authorization"));
 }
 
 #[tokio::test]

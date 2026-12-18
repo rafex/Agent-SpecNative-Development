@@ -5,14 +5,21 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use crate::cli::{Cli, Context, HistoryAction, IndexAction};
+use crate::cli::{Cli, Context, HistoryAction, IndexAction, SearchMode};
+use crate::config::load_config;
 use crate::controller::Terminal;
 use crate::database::{database_path, restrict};
+use crate::embeddings::{Embedder, HttpEmbedder};
+use crate::history_setup;
 use crate::history_store::HistoryStore;
 use crate::mcp::discovery::McpRuntime;
 use crate::mcp::{ProcessConnector, SpecNativeMcp, resolve_project_repo};
 use crate::project_index::{self, Stored};
 use crate::project_search;
+use crate::project_search::{Hit, IndexNotReady};
+use crate::project_vectors::{self, Strategy};
+use crate::secrets::resolve_credentials;
+use crate::vectors::profile_fingerprint;
 
 fn project_repo(cli: &Cli, ctx: &Context) -> PathBuf {
     cli.repo.as_deref().map_or_else(
@@ -142,25 +149,174 @@ fn relative(repo: &Path, path: &Path) -> String {
     path.strip_prefix(repo).unwrap_or(path).display().to_string()
 }
 
+/// El embedder del perfil probado y el prefijo de consultas, con la configuración del proyecto.
+fn index_embedder(cli: &Cli, ctx: &Context, repo: &Path) -> Result<(HttpEmbedder, Option<String>), String> {
+    let config = load_config(repo, &crate::cli::load_options(cli), &ctx.env).map_err(|e| e.to_string())?;
+    let embedder = history_setup::tested_embedder(&ctx.env, &config, || {
+        resolve_credentials(&config, &ctx.env, ctx.runner.as_ref()).ok()
+    })?;
+    Ok((embedder, config.embedding_query_prefix.clone()))
+}
+
+/// Vectoriza el índice recién construido si hay un perfil de embeddings; un fallo sólo avisa.
+fn vectorize_index<T: Terminal>(cli: &Cli, ctx: &Context, repo: &Path, term: &mut T) {
+    let configured = load_config(repo, &crate::cli::load_options(cli), &ctx.env)
+        .is_ok_and(|config| config.embedding_model.as_deref().is_some_and(|model| !model.is_empty()));
+    if !configured {
+        return;
+    }
+    let outcome = index_embedder(cli, ctx, repo)
+        .and_then(|(embedder, _)| project_vectors::vectorize(repo, &embedder).map_err(|e| e.to_string()));
+    match outcome {
+        Ok(report) => term.say(&format!(
+            "  Vectores: {} (dimensión {}; peticiones al endpoint: {}, de la caché: {})",
+            report.vectors, report.dimension, report.requests, report.cached
+        )),
+        Err(error) => term.say(&format!("  Aviso: sin búsqueda por significado: {error}.")),
+    }
+}
+
+/// Busca en el índice según el modo; para buscar por significado vectoriza la consulta.
+///
+/// Sin modo explícito usa la búsqueda híbrida si hay un perfil probado con vectores en el
+/// índice y, si no, por palabras; si el endpoint falla a mitad, esa consulta va por palabras.
+/// `notice` explica por qué no se buscó por significado.
+struct Searcher {
+    mode: SearchMode,
+    automatic: bool,
+    meaning: Option<(HttpEmbedder, Option<String>)>,
+    notice: std::cell::RefCell<Option<String>>,
+}
+
+impl Searcher {
+    fn new(cli: &Cli, ctx: &Context, repo: &Path, mode: Option<SearchMode>) -> Result<Self, String> {
+        let words = |notice: Option<String>| Self {
+            mode: SearchMode::Words,
+            automatic: true,
+            meaning: None,
+            notice: std::cell::RefCell::new(notice),
+        };
+        let Some(mode) = mode else {
+            let configured = load_config(repo, &crate::cli::load_options(cli), &ctx.env)
+                .is_ok_and(|config| config.embedding_model.as_deref().is_some_and(|model| !model.is_empty()));
+            if !configured {
+                return Ok(words(None));
+            }
+            return Ok(match index_embedder(cli, ctx, repo) {
+                Err(error) => words(Some(error)),
+                Ok((embedder, prefix)) => {
+                    if project_vectors::has_vectors(repo, &profile_fingerprint(embedder.model(), embedder.base_url())) {
+                        Self {
+                            mode: SearchMode::Hybrid,
+                            automatic: true,
+                            meaning: Some((embedder, prefix)),
+                            notice: std::cell::RefCell::new(None),
+                        }
+                    } else {
+                        words(Some("el índice no tiene vectores de este perfil: ejecuta `asn index build`".into()))
+                    }
+                }
+            });
+        };
+        let meaning = match mode {
+            SearchMode::Words => None,
+            SearchMode::Hybrid | SearchMode::Meaning | SearchMode::MeaningFlat => Some(index_embedder(cli, ctx, repo)?),
+        };
+        Ok(Self { mode, automatic: false, meaning, notice: std::cell::RefCell::new(None) })
+    }
+
+    fn search(&self, repo: &Path, query: &str, limit: usize) -> Result<Vec<Hit>, IndexNotReady> {
+        let Some((embedder, prefix)) = &self.meaning else { return project_search::search(repo, query, limit) };
+        let text = format!("{}{query}", prefix.as_deref().unwrap_or_default());
+        let vector = match embedder.embed(&text) {
+            Ok(vector) => vector,
+            Err(error) if self.automatic => {
+                *self.notice.borrow_mut() = Some(format!("no se pudo vectorizar la consulta ({})", error.kind()));
+                return project_search::search(repo, query, limit);
+            }
+            Err(error) => return Err(IndexNotReady(format!("no se pudo vectorizar la consulta ({})", error.kind()))),
+        };
+        let fingerprint = profile_fingerprint(embedder.model(), embedder.base_url());
+        match self.mode {
+            SearchMode::Hybrid => project_vectors::search_hybrid(repo, query, &vector, &fingerprint, limit),
+            SearchMode::MeaningFlat => {
+                project_vectors::search_vectors(repo, &vector, &fingerprint, Strategy::Flat, limit)
+            }
+            SearchMode::Meaning | SearchMode::Words => {
+                project_vectors::search_vectors(repo, &vector, &fingerprint, Strategy::Hierarchical, limit)
+            }
+        }
+    }
+
+    /// Aviso de por qué se buscó por palabras en lugar de por significado, si lo hubo.
+    fn say_notice<T: Terminal>(&self, term: &mut T) {
+        if let Some(notice) = self.notice.borrow().as_deref() {
+            term.say(&format!("Aviso: búsqueda por palabras; sin búsqueda por significado: {notice}."));
+        }
+    }
+}
+
 pub async fn run_index<T: Terminal>(cli: &Cli, action: &IndexAction, ctx: &Context, term: &mut T) -> i32 {
     let repo = project_repo(cli, ctx);
+    let searcher = |mode: Option<SearchMode>, term: &mut T| match Searcher::new(cli, ctx, &repo, mode) {
+        Ok(searcher) => Some(searcher),
+        Err(error) => {
+            term.say(&format!("No se puede buscar por significado: {error}."));
+            None
+        }
+    };
     match action {
-        IndexAction::Search { query, limit } => match project_search::search(&repo, query, (*limit).max(1)) {
-            Err(error) => {
-                term.say(&format!("No se puede buscar: {error}."));
-                1
-            }
-            Ok(hits) if hits.is_empty() => {
-                term.say("Sin resultados.");
-                0
-            }
-            Ok(hits) => {
-                for (number, hit) in hits.iter().enumerate() {
-                    term.say(&format!("{}. {}  ›  {}\n   {}", number + 1, hit.path, hit.heading, hit.snippet));
+        IndexAction::Search { query, limit, mode } => {
+            let Some(searcher) = searcher(*mode, term) else { return 2 };
+            let found = searcher.search(&repo, query, (*limit).max(1));
+            searcher.say_notice(term);
+            match found {
+                Err(error) => {
+                    term.say(&format!("No se puede buscar: {error}."));
+                    1
                 }
-                0
+                Ok(hits) if hits.is_empty() => {
+                    term.say("Sin resultados.");
+                    0
+                }
+                Ok(hits) => {
+                    for (number, hit) in hits.iter().enumerate() {
+                        term.say(&format!("{}. {}  ›  {}\n   {}", number + 1, hit.path, hit.heading, hit.snippet));
+                    }
+                    0
+                }
             }
-        },
+        }
+        IndexAction::Eval { queries, mode } => {
+            let set = match std::fs::read_to_string(queries)
+                .map_err(|e| e.to_string())
+                .and_then(|text| serde_json::from_str::<crate::search_eval::EvalSet>(&text).map_err(|e| e.to_string()))
+            {
+                Ok(set) => set,
+                Err(error) => {
+                    term.say(&format!("No se pudo leer el conjunto de evaluación {}: {error}", queries.display()));
+                    return 2;
+                }
+            };
+            let Some(searcher) = searcher(*mode, term) else { return 2 };
+            let evaluated = crate::search_eval::evaluate(&set, |query, limit| searcher.search(&repo, query, limit));
+            searcher.say_notice(term);
+            match evaluated {
+                Ok(report) => {
+                    term.say(&format!(
+                        "Búsqueda {} en {}",
+                        searcher.mode.label(),
+                        relative(&repo, &project_index::index_path(&repo))
+                    ));
+                    term.say(&report.render());
+                    0
+                }
+                Err(error) => {
+                    term.say(&format!("No se puede evaluar: {error}."));
+                    1
+                }
+            }
+        }
         IndexAction::Status => {
             let target = relative(&repo, &project_index::index_path(&repo));
             let stored = project_index::stored(&repo);
@@ -203,6 +359,7 @@ pub async fn run_index<T: Terminal>(cli: &Cli, action: &IndexAction, ctx: &Conte
             for warning in &report.warnings {
                 term.say(&format!("  Aviso: {warning}"));
             }
+            vectorize_index(cli, ctx, &repo, term);
             0
         }
     }

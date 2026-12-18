@@ -40,7 +40,10 @@ los modelos usan tool calling nativo.
 La memoria local está activa por defecto. `embedding_model` configura el modelo
 que produce vectores. `embedding_api_base` y `embedding_api_key_env` permiten
 usar endpoint y clave independientes; si se omiten, se reutilizan los valores
-del chat. Ejecuta `asn --test-embeddings` para validar la integración sin
+del chat. Si el endpoint no pide clave (un servidor local), declara
+`embedding_no_api_key = true`, `SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY=true` o
+la opción `--embedding-no-api-key`: ASN no busca credencial y envía las
+peticiones sin cabecera `Authorization`. Ejecuta `asn --test-embeddings` para validar la integración sin
 imprimir la clave ni el vector. ASN registra la huella validada y sólo habilita
 ese perfil. Al cambiarlo, vuelve a ejecutar la prueba; conserva el índice previo
 y construye uno nuevo en segundo plano, y sólo activa el nuevo al terminar.
@@ -124,6 +127,38 @@ entera y se puede borrar sin perder nada.
 asn index build --repo .     # reconstruye el índice de forma atómica
 asn index status --repo .    # termina con 0 si está al día y con 1 si no
 asn index search "dependencias entre tareas" --repo .   # busca por palabras
+asn index search "cómo se cancela una reserva" --mode meaning --repo .  # por significado
+asn index eval source/backend/rust/asn/resources/search_eval/queries.json --repo .  # mide la búsqueda
+```
+
+Con un perfil de embeddings validado (`asn --test-embeddings`), `asn index build`
+también vectoriza cada fragmento: el documento, sus títulos y sus párrafos. Los
+vectores se guardan en una caché por hash del texto y perfil que sobrevive a las
+reconstrucciones, así que reconstruir sin cambios no hace ninguna petición y un
+documento editado sólo envía sus fragmentos nuevos. Si el endpoint falla, el
+índice queda construido para buscar por palabras y el siguiente `build` continúa
+desde lo que ya estaba en la caché.
+
+`--mode` elige la búsqueda en `index search` e `index eval`: `words` (por
+palabras), `hybrid` (palabras y significado fusionados por rangos recíprocos),
+`meaning` (por significado: los documentos más cercanos, luego sus títulos y
+luego sus párrafos) o `meaning-flat` (por significado, sólo entre los
+párrafos). Sin `--mode` la búsqueda es híbrida si el índice tiene vectores de un
+perfil validado y, si no, por palabras con un aviso. La medición que lo decidió
+está en [Búsqueda en el índice del proyecto](semantic-search.md). Algunos modelos esperan una instrucción
+delante de cada consulta; se configura con `[agent].embedding_query_prefix` o
+`SPECNATIVE_AGENT_EMBEDDING_QUERY_PREFIX` y no se aplica a los documentos.
+
+Un servidor local de llama.cpp sirve embeddings con `--embedding` (por ejemplo,
+`llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --embedding --pooling last --port
+8081`). Configura `embedding_api_base = "http://127.0.0.1:8081/v1"` y
+`embedding_no_api_key = true`:
+
+```bash
+export SPECNATIVE_AGENT_EMBEDDING_MODEL=qwen3-embedding
+export SPECNATIVE_AGENT_EMBEDDING_API_BASE=http://127.0.0.1:8081/v1
+export SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY=true
+asn --test-embeddings && asn index build
 ```
 
 `asn index search` devuelve los párrafos que mejor coinciden, con su documento y
@@ -132,6 +167,14 @@ documento se guarda en tres niveles enlazados (el documento, sus títulos y los
 párrafos de cada título) y la búsqueda por palabras recorre los párrafos. El
 índice detecta también los cambios en el texto de los documentos, no sólo en sus
 metadatos.
+
+`asn index eval` mide la búsqueda con un conjunto de consultas en JSON. Cada
+consulta indica los fragmentos que deberían salir: el documento y, si se quiere,
+el comienzo de su ruta de títulos. El comando informa cuántas aciertan en el
+primer resultado y entre los cinco primeros, el MRR y qué consultas fallaron. El
+conjunto del proyecto está en `resources/search_eval/queries.json` del crate; sus
+pruebas exigen al menos 20 consultas y que ninguna copie cuatro palabras
+seguidas del documento que debe encontrar.
 
 Se alimenta de `export_index(detailed=True)` del MCP del framework. Con un MCP
 que aún no lo ofrece, indexa las specs y avisa de lo que falta.

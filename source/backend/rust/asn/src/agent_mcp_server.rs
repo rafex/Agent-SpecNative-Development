@@ -194,6 +194,7 @@ pub async fn run(args: ServerArgs, env: crate::env::Env) -> i32 {
         secrets_backend: args.secrets_backend.map(Into::into),
         secrets_file: args.secrets_file.clone(),
         gopass_file: args.gopass_file.clone(),
+        embedding_no_api_key: false,
     };
     let config = match load_config(&repo, &options, &env) {
         Ok(config) => config,

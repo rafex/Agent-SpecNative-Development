@@ -2,7 +2,7 @@
 doctype = "decision"
 id = "DEC-0005"
 title = "Estrategia de embedding jerárquica: documento, título y párrafo"
-status = "accepted"
+status = "replaced"
 created_at = "2026-12-16"
 owners = []
 related_specs = ["SPEC-0004"]
