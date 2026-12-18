@@ -40,7 +40,10 @@ los modelos usan tool calling nativo.
 La memoria local está activa por defecto. `embedding_model` configura el modelo
 que produce vectores. `embedding_api_base` y `embedding_api_key_env` permiten
 usar endpoint y clave independientes; si se omiten, se reutilizan los valores
-del chat. Ejecuta `asn --test-embeddings` para validar la integración sin
+del chat. Si el endpoint no pide clave (un servidor local), declara
+`embedding_no_api_key = true`, `SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY=true` o
+la opción `--embedding-no-api-key`: ASN no busca credencial y envía las
+peticiones sin cabecera `Authorization`. Ejecuta `asn --test-embeddings` para validar la integración sin
 imprimir la clave ni el vector. ASN registra la huella validada y sólo habilita
 ese perfil. Al cambiarlo, vuelve a ejecutar la prueba; conserva el índice previo
 y construye uno nuevo en segundo plano, y sólo activa el nuevo al terminar.
@@ -145,9 +148,15 @@ delante de cada consulta; se configura con `[agent].embedding_query_prefix` o
 
 Un servidor local de llama.cpp sirve embeddings con `--embedding` (por ejemplo,
 `llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --embedding --pooling last --port
-8081`). Configura `embedding_api_base = "http://127.0.0.1:8081/v1"`; ASN exige
-una credencial aunque el servidor no la compruebe, así que apunta
-`embedding_api_key_env` a una variable con cualquier valor.
+8081`). Configura `embedding_api_base = "http://127.0.0.1:8081/v1"` y
+`embedding_no_api_key = true`:
+
+```bash
+export SPECNATIVE_AGENT_EMBEDDING_MODEL=qwen3-embedding
+export SPECNATIVE_AGENT_EMBEDDING_API_BASE=http://127.0.0.1:8081/v1
+export SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY=true
+asn --test-embeddings && asn index build
+```
 
 `asn index search` devuelve los párrafos que mejor coinciden, con su documento y
 su título, sin abrir los archivos completos y sin llamar a ningún modelo. Cada

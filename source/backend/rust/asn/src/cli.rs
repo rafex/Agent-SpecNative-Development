@@ -70,6 +70,9 @@ pub struct Cli {
     /// Archivo de referencias gopass.
     #[arg(long)]
     pub gopass_file: Option<PathBuf>,
+    /// El endpoint de embeddings no pide clave (por ejemplo, un llama.cpp local).
+    #[arg(long, global = true)]
+    pub embedding_no_api_key: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -504,6 +507,7 @@ pub(crate) fn load_options(cli: &Cli) -> LoadOptions {
         secrets_backend: cli.secrets_backend.map(Into::into),
         secrets_file: cli.secrets_file.clone(),
         gopass_file: cli.gopass_file.clone(),
+        embedding_no_api_key: cli.embedding_no_api_key,
     }
 }
 

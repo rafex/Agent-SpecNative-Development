@@ -80,9 +80,10 @@ async fn request_embedding(
     let request = http
         .post(url)
         .timeout(timeout)
-        .bearer_auth(api_key)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .body(json!({"model": model, "input": input}).to_string());
+    // Una clave vacía significa un endpoint sin credencial: no se envía `Authorization`.
+    let request = if api_key.is_empty() { request } else { request.bearer_auth(api_key) };
     let (status, body) = send(request, api_key, "Falló la conexión con el endpoint de embeddings")
         .await
         .map_err(|error| EmbedError::Transport(redact(&error.to_string(), api_key)))?;
@@ -203,8 +204,11 @@ pub async fn check_embeddings(
     base_url: Option<&str>,
 ) -> Result<EmbeddingTestResult, EmbeddingTestError> {
     let fail = |message: &str| Err(EmbeddingTestError(message.to_string()));
-    let Some(api_key) = api_key.filter(|key| !key.is_empty()) else {
-        return fail("Falta la credencial del endpoint de embeddings.");
+    // `Some("")` es un endpoint declarado sin credencial (`embedding_no_api_key`).
+    let Some(api_key) = api_key else {
+        return fail(
+            "Falta la credencial del endpoint de embeddings; si no la pide, usa --embedding-no-api-key o [agent].embedding_no_api_key = true.",
+        );
     };
     let Some(model) = model.filter(|model| !model.is_empty()) else {
         return fail("Configura [agent].embedding_model antes de ejecutar `asn --test-embeddings`.");

@@ -242,9 +242,10 @@ async fn test_embeddings_requires_a_model_and_a_credential() {
     let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
     assert_eq!(code, 2);
     assert!(
-        out.contains("Falló la validación de embeddings: Falta la credencial del endpoint de embeddings."),
+        out.contains("Falló la validación de embeddings: Falta la credencial del endpoint de embeddings;"),
         "{out}"
     );
+    assert!(out.contains("--embedding-no-api-key"), "dice cómo declarar un endpoint sin clave: {out}");
     let h = harness(&[("OPENAI_API_KEY", "k-123456789"), ("SPECNATIVE_AGENT_API_BASE", "http://127.0.0.1:9/v1")]);
     let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
     assert_eq!(code, 2);
@@ -281,6 +282,31 @@ async fn test_embeddings_validates_the_endpoint_and_marks_the_profile_as_tested(
     let store = HistoryStore::open(&memory_path(&h)).unwrap();
     assert!(store.embedding_profile_was_tested("embed-x", Some(&base)));
     assert!(!store.embedding_profile_was_tested("embed-x", Some("http://otra/v1")));
+}
+
+#[tokio::test]
+async fn an_endpoint_without_a_key_is_validated_without_an_authorization_header() {
+    use asn::history_store::HistoryStore;
+
+    // Por la variable: sin ninguna credencial configurada, ni la del chat.
+    let (base, log) = serve(vec![(200, embedding_reply(&[1.0, 0.0])), (200, embedding_reply(&[1.0, 0.0]))]).await;
+    let h = harness(&[
+        ("SPECNATIVE_AGENT_EMBEDDING_MODEL", "local-embed"),
+        ("SPECNATIVE_AGENT_EMBEDDING_API_BASE", &base),
+        ("SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY", "true"),
+    ]);
+    let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--test-embeddings"]).await;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Embeddings validados: modelo `local-embed`"), "{out}");
+    assert!(!log.lock().unwrap()[0].headers.to_lowercase().contains("authorization"));
+    assert!(HistoryStore::open(&memory_path(&h)).unwrap().embedding_profile_was_tested("local-embed", Some(&base)));
+
+    // Por la opción, con la misma configuración salvo la variable.
+    let h =
+        harness(&[("SPECNATIVE_AGENT_EMBEDDING_MODEL", "local-embed"), ("SPECNATIVE_AGENT_EMBEDDING_API_BASE", &base)]);
+    let (code, out) = run_cli(&h, &["--secrets-backend", "none", "--embedding-no-api-key", "--test-embeddings"]).await;
+    assert_eq!(code, 0, "{out}");
+    assert!(!log.lock().unwrap()[1].headers.to_lowercase().contains("authorization"));
 }
 
 #[tokio::test]

@@ -106,6 +106,9 @@ pub struct Config {
     /// Texto que se antepone a cada consulta antes de vectorizarla (algunos modelos, como
     /// Qwen3-Embedding, esperan una instrucción); los documentos se vectorizan sin él.
     pub embedding_query_prefix: Option<String>,
+    /// El endpoint de embeddings no pide credencial (un llama.cpp local, por ejemplo): no se
+    /// busca ninguna y las peticiones van sin cabecera `Authorization`.
+    pub embedding_no_api_key: bool,
     pub embedding_api_key_env: Option<String>,
     pub service_tier: Option<ServiceTier>,
     /// `[agent].enable_thinking`: sin definir no se envía nada al proveedor.
@@ -122,6 +125,8 @@ pub struct LoadOptions {
     pub secrets_backend: Option<SecretsBackend>,
     pub secrets_file: Option<PathBuf>,
     pub gopass_file: Option<PathBuf>,
+    /// `--embedding-no-api-key`: fuerza `embedding_no_api_key`.
+    pub embedding_no_api_key: bool,
 }
 
 /// Esfuerzo de razonamiento efectivo: el configurado o `low` para la familia GPT-OSS.
@@ -260,6 +265,9 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
         non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_API_BASE", &agent, "embedding_api_base")?);
     let embedding_api_key_env =
         non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV", &agent, "embedding_api_key_env")?);
+    let embedding_no_api_key = options.embedding_no_api_key
+        || optional_bool(env, "SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY", &agent, "embedding_no_api_key")?
+            .unwrap_or(false);
     let embedding_query_prefix =
         non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_QUERY_PREFIX", &agent, "embedding_query_prefix")?);
     let service_tier = non_empty(text_setting(env, "SPECNATIVE_AGENT_SERVICE_TIER", &agent, "service_tier")?)
@@ -323,6 +331,7 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
         embedding_model,
         embedding_api_base,
         embedding_query_prefix,
+        embedding_no_api_key,
         embedding_api_key_env,
         service_tier,
         enable_thinking,
@@ -435,6 +444,21 @@ mod tests {
         let config = load(tmp.path(), text, &overridden).unwrap();
         assert_eq!(config.embedding_model.as_deref(), Some("env-embed"));
         assert_eq!(config.service_tier, Some(ServiceTier::Performance));
+    }
+
+    #[test]
+    fn embedding_no_api_key_comes_from_the_file_the_variable_or_the_option() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(!load(tmp.path(), "[agent]\n", &env(tmp.path())).unwrap().embedding_no_api_key);
+        assert!(
+            load(tmp.path(), "[agent]\nembedding_no_api_key = true\n", &env(tmp.path())).unwrap().embedding_no_api_key
+        );
+        let from_env = env(tmp.path()).set("SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY", "yes");
+        assert!(load(tmp.path(), "[agent]\n", &from_env).unwrap().embedding_no_api_key);
+        let error = load(tmp.path(), "[agent]\nembedding_no_api_key = \"a veces\"\n", &env(tmp.path())).unwrap_err();
+        assert!(error.to_string().contains("embedding_no_api_key"), "{error}");
+        let options = LoadOptions { embedding_no_api_key: true, ..LoadOptions::default() };
+        assert!(load_config(tmp.path(), &options, &env(tmp.path())).unwrap().embedding_no_api_key);
     }
 
     #[test]

@@ -181,6 +181,8 @@ O mediante variables de entorno:
 export SPECNATIVE_AGENT_EMBEDDING_MODEL="nombre-del-modelo-de-embeddings"
 export SPECNATIVE_AGENT_EMBEDDING_API_BASE="https://api.example.test/v1"
 export SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV="EMBEDDINGS_API_KEY"
+# Si el endpoint no pide clave (p. ej. llama.cpp local), en lugar de la anterior:
+# export SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY=true   (o la opción --embedding-no-api-key)
 # Verifica conectividad y dimensión sin mostrar la clave ni el vector.
 asn --test-embeddings
 # Sólo si deseas desactivar historial y memoria local:

@@ -33,7 +33,8 @@ just batch
 ASN guarda por defecto historial local en `.specnative/agent/memory.sqlite3`.
 Para probar recuperación semántica, configura `SPECNATIVE_AGENT_EMBEDDING_MODEL`
 y, si el proveedor de chat no expone embeddings,
-`SPECNATIVE_AGENT_EMBEDDING_API_BASE` y `SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV`.
+`SPECNATIVE_AGENT_EMBEDDING_API_BASE` y `SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV`
+(o `SPECNATIVE_AGENT_EMBEDDING_NO_API_KEY=true` si el endpoint no pide clave).
 Verifica el perfil con `asn --test-embeddings`. El eval completo de cada llamada
 permanece en archivos temporales privados.
 
