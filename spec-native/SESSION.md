@@ -2,18 +2,18 @@
 [session]
 state = "in_progress"
 agent = "claude"
-initiative = "agente-specnative"
-task = "TASK-AGENTE-SPECNATIV-0025"
-intent = "Tareas de la migración a Rust cerradas (0035-0044). Siguiente: revisar y cerrar las tareas abiertas antiguas (0025, 0029, 0004, 0005)."
-last_updated = "2026-12-17T23:52:20Z"
+initiative = "busqueda-semantica"
+task = "TASK-BUSQUEDA-SEMANT-0003"
+intent = "La iniciativa agente-specnative no tiene tareas abiertas: ASN en Rust está en main con los escenarios de SPEC-0001 cubiertos (TASK-0005). Siguiente: línea base de FTS5 para la búsqueda semántica."
+last_updated = "2026-12-18T00:10:55Z"
 +++
 
 # Active Session
 
 ## Current state
 
-Tareas de la migración a Rust cerradas (0035-0044). Siguiente: revisar y cerrar las tareas abiertas antiguas (0025, 0029, 0004, 0005).
+La iniciativa agente-specnative no tiene tareas abiertas: ASN en Rust está en main con los escenarios de SPEC-0001 cubiertos (TASK-0005). Siguiente: línea base de FTS5 para la búsqueda semántica.
 
 ## Next steps
 
-1. TASK-0025 cerrar con la evidencia de la 0043. 2. TASK-0029 verificar el aviso único de embeddings. 3. TASK-0004 plantillas opt-in. 4. TASK-0005 flujo completo de SPEC-0001.
+1. busqueda-semantica 0003 conjunto de evaluación y línea base FTS5. 2. 0004 vectores jerárquicos. 3. 0005 medir y decidir. 4. contexto-eficiente 0008: comprobar si el release v0.11.0 ya la cumple.

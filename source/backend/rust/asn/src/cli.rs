@@ -25,7 +25,7 @@ use crate::secret_setup::{InitOptions, Prompter, authenticate, initialize_secret
 use crate::secrets::{ResolvedCredentials, credential_setup_message, missing_credential_names, resolve_credentials};
 
 #[derive(Debug, Parser)]
-#[command(name = "asn", version, about = "Piloto interactivo de definición SpecNative")]
+#[command(name = "asn", version = env!("ASN_VERSION"), about = "Agente interactivo de definición SpecNative")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,

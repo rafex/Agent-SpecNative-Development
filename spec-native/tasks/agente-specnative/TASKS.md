@@ -77,7 +77,7 @@ Implementar el cliente/adaptador que carga contexto, lee y actualiza documentos 
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0004"
 title = "Implementar registro de plantillas opt-in"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
@@ -85,6 +85,7 @@ dependencies = ["TASK-AGENTE-SPECNATIV-0003"]
 expected_files = ["src/templates.rs", "tests/templates.rs"]
 close_criteria = "Las plantillas se listan sin aplicarse; sólo una confirmación explícita genera cambios; nombres inválidos no modifican archivos."
 validation = ["cargo test", "walkthrough de escenarios"]
+completion_evidence = ["En Rust, /template lista sin aplicar, /template <nombre> valida contra el catálogo del MCP y deja una propuesta que sólo se aplica al aprobarla (apply_spec_template). tests/session.rs: template_commands_list_validate_and_require_approval (lista sin escribir ni llamar al modelo; nombre inexistente sin escritura; aprobación llama a apply_spec_template) y a_rejected_template_or_one_only_mentioned_in_conversation_changes_nothing (rechazo y mención en conversación no escriben). Recorrido real en una copia temporal con el MCP global: /template listó feature-rest-endpoint, db-migration y module-refactor; /template no-existe y /template bug-fix respondieron «Plantilla inexistente» sin cambios; /template feature-rest-endpoint rechazado no creó nada y aprobado creó sólo spec-native/specs/plantilla-demo/SPEC.md. Los archivos esperados (src/templates.rs, tests/templates.rs) eran del diseño original: la lógica vive en src/domain/intent.rs y src/session.rs."]
 ```
 
 Exponer las plantillas disponibles y una operación explícita `usar plantilla <nombre>` con validación, alcance visible, confirmación y evidencia.
@@ -94,7 +95,7 @@ Exponer las plantillas disponibles y una operación explícita `usar plantilla <
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0005"
 title = "Validar flujo completo de definición de specs"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = []
@@ -102,6 +103,7 @@ dependencies = ["TASK-AGENTE-SPECNATIV-0004"]
 expected_files = ["tests/acceptance/", "README.md"]
 close_criteria = "Los escenarios de aceptación de SPEC-0001 pasan y health_check/validate no reportan errores."
 validation = ["cargo test", "specnative validate", "health_check"]
+completion_evidence = ["make ci (Podman) y make check en el host pasan con 280 pruebas; specnative validate pasa; health_check: 7/8 documentos sanos, el único aviso es la sesión en curso del checkpoint. Escenarios de SPEC-0001 y su evidencia: (1) idea incompleta → preguntas: recorrido real con Groq en una copia temporal («Quiero algo para reservar salas de reuniones»): preflight validado, el agente preguntó por usuarios y flujos, sin propuesta ni escritura; tests/session.rs a_question_turn_records_history_and_recalls_memories. (2) sin mención de plantilla no se aplica ninguna: a_rejected_template_or_one_only_mentioned_in_conversation_changes_nothing. (3) y (4) plantillas: template_commands_list_validate_and_require_approval y recorrido real (TASK-0004). (5) validación y evidencia tras escribir: confirming_a_proposal_writes_it_and_declining_does_not, an_approved_write_goes_through_the_write_enabled_server; recorridos reales de la 0042 mostraron validate y el backend de escritura. (6) proveedor alternativo: a_generic_endpoint_sends_no_token_cap_or_groq_params, enable_thinking (llama.cpp local) y Groq real. (7) faltan modelo o clave: missing_credentials_* (CLI, sesión y asn-agent-mcp). (8) asn --auth: auth_creates_global_sops_file_and_age_identity, auth_can_write_project_scoped_credentials, auth_replacement_requires_confirmation, secrets_real con sops y age reales. (9) sin SOPS/age: auth_missing_tools_reports_install_guidance. (10) Ctrl+C en --auth: sin traceback por ser Rust; nada se escribe hasta completar la captura. (11) slug parecido: choosing_an_initiative_handles_new_existing_and_similar_names. (12) eval sin credenciales y ruta en CLI y agent_session_start: every_request_is_logged_privately_without_credentials, a_started_session_reports_its_model_and_never_the_key. (13) HTTP 400 de Groq (reescrito para Rust, ya no menciona smolagents): a_tool_call_groq_could_not_parse_is_retried_without_waiting, a_tool_call_that_keeps_failing_reaches_the_user_after_three_attempts. (14) asn --version con el commit: nuevo build.rs (0.1.0+g<hash>), the_version_carries_the_git_commit_and_needs_no_configuration; la versión se muestra al analizar argumentos, antes de cargar configuración. (15) --test-mcp: test_mcp_runs_the_full_model_tool_model_cycle, tests/mcp_check.rs y Groq real. (16) completions vacías: persistent_empty_output_fails_after_twelve_calls_with_a_typed_error, empty_responses_are_retried_with_low_reasoning_and_a_grown_cap. (17) SQLite sólo turnos y metadatos: a_conversation_is_saved_in_the_sqlite_history_with_its_model_calls. (18) embeddings: turns_are_embedded_in_the_background_and_recalled_by_meaning, the_current_initiative_comes_first_even_if_another_turn_is_closer, a_failing_endpoint_disables_vectors_but_keeps_the_sql_history, memory_warning_once. (19) JSONL anterior, export y clear: the_legacy_jsonl_is_imported_once_pairing_user_and_agent_by_initiative, history_commands_list_export_and_clear_the_local_memory, clear_removes_vectors_and_the_next_configuration_rebuilds_from_scratch. Los expected_files (tests/acceptance/) eran del diseño inicial: las pruebas viven en tests/*.rs por módulo."]
 ```
 
 Ejecutar pruebas y walkthrough de idea incompleta a spec, incluyendo sesión, criterios de aceptación, errores y reporte de evidencia.
@@ -499,7 +501,7 @@ Mantener ASN interactivo tras agotar reintentos del modelo, permitir reintentar/
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0025"
 title = "Habilitar edición interactiva de texto en la terminal"
-state = "in_progress"
+state = "done"
 priority = "p2"
 owner = "dev"
 labels = []
@@ -507,6 +509,7 @@ dependencies = []
 expected_files = []
 close_criteria = "En una terminal interactiva, el prompt principal permite mover el cursor con flechas izquierda/derecha y con Home/End; las inserciones y borrados ocurren en la posición del cursor. Entrada no interactiva y tests que inyectan input_fn conservan el comportamiento actual."
 validation = ["Verificación manual en terminal usando izquierda, derecha, Home y End en un texto de entrada.", "Verificar que el fallback input_fn sigue funcionando fuera de una TTY."]
+completion_evidence = ["Cumplida en Rust por TASK-AGENTE-SPECNATIV-0043 (rustyline en StdTerminal para todas las lecturas interactivas, incluidas confirmaciones). Verificación en terminal real (pseudo-terminal con asn de la rama): en la pregunta de iniciativa se tecleó abc, Home, X, End, Y, Izquierda, Z, Derecha, W, Izquierda dos veces y Retroceso; la línea quedó XabcYW, que es lo esperado si cada inserción y borrado ocurre en la posición del cursor. Fuera de un terminal se lee stdin tal cual: las pruebas con ScriptedTerminal (276) y las conversaciones con entrada por tubería contra Groq siguen funcionando."]
 ```
 
 Usar un prompt de terminal con edición en línea para todas las entradas interactivas de ASN, incluidas entradas largas y confirmaciones, de modo que izquierda/derecha y Home/End editen el texto correctamente.
@@ -576,7 +579,7 @@ Permitir seleccionar modelo y API base mediante configuración global o del repo
 ```toml
 id = "TASK-AGENTE-SPECNATIV-0029"
 title = "Emitir una sola alerta de embeddings por ejecución del agente"
-state = "in_progress"
+state = "done"
 priority = "p2"
 owner = "dev"
 labels = []
@@ -584,6 +587,7 @@ dependencies = []
 expected_files = []
 close_criteria = "El aviso de embeddings no disponibles se devuelve como máximo una vez por proceso ASN incluso si se crean varias sesiones; las sesiones posteriores siguen operando y conservan historial SQL."
 validation = ["Añadir prueba con dos AgentSession independientes en un mismo proceso: sólo la primera respuesta incluye memory_warning.", "Ejecutar las pruebas existentes de sesión e historial; confirmar que el historial persiste si la búsqueda vectorial está desactivada."]
+completion_evidence = ["En Rust, session.rs reclama el aviso con un AtomicBool estático (claim_memory_warning): memory_warning sale como mucho una vez por proceso. tests/memory_warning_once.rs (binario propio, porque el estado es global): dos AgentSession independientes con un historial cuya búsqueda vectorial está degradada, dos mensajes cada una; sólo la primera respuesta trae memory_warning y el historial guarda los 4 turnos. cargo test pasa."]
 ```
 
 La búsqueda semántica queda opcional cuando el proveedor configurado carece de endpoint/modelo de embeddings. Emitir el aviso de degradación una sola vez durante el proceso, aunque se inicien varias sesiones ASN, y conservar el historial SQLite sin mensajes repetitivos.
