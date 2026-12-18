@@ -7,7 +7,9 @@
 //! cambios no se vuelve a enviar al endpoint. Desde la caché se rellenan tres tablas `vec0`, una
 //! por nivel, con el `parent_id` del fragmento como metadato. La búsqueda recorre los niveles:
 //! los documentos más cercanos, luego los títulos de esos documentos y luego los párrafos de esos
-//! títulos; el recorrido plano (sólo párrafos) queda para comparar en TASK-BUSQUEDA-SEMANT-0005.
+//! títulos; o sólo los párrafos (plano); o, por omisión (TASK-BUSQUEDA-SEMANT-0005, ver
+//! docs/semantic-search.md), la fusión por rangos recíprocos de los párrafos por palabras y por
+//! significado.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -27,6 +29,10 @@ pub const DOCUMENTS_K: usize = 4;
 /// Títulos que pasan al tercer paso.
 pub const HEADINGS_K: usize = 8;
 const SNIPPET_CHARS: usize = 240;
+/// Constante de la fusión por rangos recíprocos (el valor habitual en la literatura).
+pub const RRF_K: f64 = 60.0;
+/// Candidatos que aporta cada lista a la fusión.
+pub const HYBRID_DEPTH: usize = 50;
 
 #[derive(Debug, thiserror::Error)]
 pub enum VectorError {
@@ -226,6 +232,65 @@ fn knn(
     statement.query_map(params![serialize(query), k as i64], |row| Ok((row.get(0)?, row.get(1)?)))?.collect()
 }
 
+/// Fusión por rangos recíprocos: cada lista suma `1 / (RRF_K + rango)` a sus elementos. Los
+/// empates conservan el orden de la primera aparición.
+pub fn fuse(lists: &[&[i64]], limit: usize) -> Vec<(i64, f64)> {
+    let mut scores: Vec<(i64, f64)> = Vec::new();
+    for list in lists {
+        for (rank, id) in list.iter().enumerate() {
+            let gain = 1.0 / (RRF_K + rank as f64 + 1.0);
+            match scores.iter_mut().find(|(known, _)| known == id) {
+                Some((_, score)) => *score += gain,
+                None => scores.push((*id, gain)),
+            }
+        }
+    }
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+    scores.truncate(limit);
+    scores
+}
+
+/// Abre el índice y comprueba que tiene los vectores de párrafo del perfil.
+fn open_with_vectors(repo: &Path, fingerprint: &str) -> Result<(Connection, String), IndexNotReady> {
+    let connection = open(repo, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| IndexNotReady(e.to_string()))?;
+    let paragraphs = level_table("paragraph", fingerprint);
+    if !table_exists(&connection, &paragraphs).unwrap_or(false) {
+        return Err(IndexNotReady(
+            "el índice no tiene vectores de este perfil: ejecuta `asn index build` con un perfil de embeddings probado"
+                .into(),
+        ));
+    }
+    Ok((connection, paragraphs))
+}
+
+/// `true` si el índice tiene los vectores de párrafo del perfil `fingerprint`.
+pub fn has_vectors(repo: &Path, fingerprint: &str) -> bool {
+    open_with_vectors(repo, fingerprint).is_ok()
+}
+
+fn search_failed(error: rusqlite::Error) -> IndexNotReady {
+    IndexNotReady(format!("no se pudo buscar por significado: {error}"))
+}
+
+/// Búsqueda híbrida: los párrafos por palabras (FTS5) y por significado, fusionados por rangos
+/// recíprocos. `score` es la puntuación de la fusión (mayor es mejor).
+pub fn search_hybrid(
+    repo: &Path,
+    text: &str,
+    query: &[f32],
+    fingerprint: &str,
+    limit: usize,
+) -> Result<Vec<Hit>, IndexNotReady> {
+    let (connection, paragraphs) = open_with_vectors(repo, fingerprint)?;
+    let words = crate::project_search::search_ids(&connection, text, HYBRID_DEPTH).map_err(search_failed)?;
+    let meaning: Vec<i64> = knn(&connection, &paragraphs, query, HYBRID_DEPTH, None)
+        .map_err(search_failed)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    hits(&connection, fuse(&[&words, &meaning], limit))
+}
+
 /// Los `limit` párrafos más cercanos a `query` (un vector del mismo perfil que el índice).
 pub fn search_vectors(
     repo: &Path,
@@ -234,15 +299,8 @@ pub fn search_vectors(
     strategy: Strategy,
     limit: usize,
 ) -> Result<Vec<Hit>, IndexNotReady> {
-    let not_ready = |message: &str| IndexNotReady(message.to_string());
-    let connection = open(repo, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| IndexNotReady(e.to_string()))?;
-    let paragraphs = level_table("paragraph", fingerprint);
-    if !table_exists(&connection, &paragraphs).unwrap_or(false) {
-        return Err(not_ready(
-            "el índice no tiene vectores de este perfil: ejecuta `asn index build` con un perfil de embeddings probado",
-        ));
-    }
-    let failed = |e: rusqlite::Error| IndexNotReady(format!("no se pudo buscar por significado: {e}"));
+    let (connection, paragraphs) = open_with_vectors(repo, fingerprint)?;
+    let failed = search_failed;
     let found = match strategy {
         Strategy::Flat => knn(&connection, &paragraphs, query, limit, None).map_err(failed)?,
         Strategy::Hierarchical => {
@@ -255,6 +313,12 @@ pub fn search_vectors(
             knn(&connection, &paragraphs, query, limit, Some(&ids)).map_err(failed)?
         }
     };
+    hits(&connection, found)
+}
+
+/// Resultados con su procedencia para `(id, puntuación)`, en el mismo orden.
+fn hits(connection: &Connection, found: Vec<(i64, f64)>) -> Result<Vec<Hit>, IndexNotReady> {
+    let failed = search_failed;
     let mut statement =
         connection.prepare("SELECT doc_path, heading, text, kind, doc_id FROM chunks WHERE id = ?").map_err(failed)?;
     found
@@ -273,4 +337,22 @@ pub fn search_vectors(
         })
         .collect::<Result<_, _>>()
         .map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fusion_favours_what_both_lists_rank_well() {
+        let words = [1, 2, 3];
+        let meaning = [3, 4, 1];
+        let fused = fuse(&[&words, &meaning], 10);
+        let ids: Vec<i64> = fused.iter().map(|(id, _)| *id).collect();
+        // 1: 1/61 + 1/63; 3: 1/63 + 1/61 (empate, gana el primero visto); luego 2 y 4 (1/62).
+        assert_eq!(ids, vec![1, 3, 2, 4]);
+        assert!((fused[0].1 - (1.0 / 61.0 + 1.0 / 63.0)).abs() < 1e-12);
+        assert_eq!(fuse(&[&words, &meaning], 2).len(), 2);
+        assert!(fuse(&[&[], &[]], 5).is_empty());
+    }
 }

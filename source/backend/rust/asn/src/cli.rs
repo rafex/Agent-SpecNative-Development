@@ -191,15 +191,17 @@ pub enum IndexAction {
         query: String,
         #[arg(long, default_value_t = 5)]
         limit: usize,
-        #[arg(long, value_enum, default_value_t = SearchMode::Words)]
-        mode: SearchMode,
+        /// Por omisión, híbrida si hay vectores de un perfil probado y, si no, por palabras.
+        #[arg(long, value_enum)]
+        mode: Option<SearchMode>,
     },
     /// Mide la búsqueda con un conjunto de consultas (JSON) y sus respuestas esperadas.
     Eval {
         /// Archivo con las consultas; ver resources/search_eval/queries.json.
         queries: PathBuf,
-        #[arg(long, value_enum, default_value_t = SearchMode::Words)]
-        mode: SearchMode,
+        /// Por omisión, híbrida si hay vectores de un perfil probado y, si no, por palabras.
+        #[arg(long, value_enum)]
+        mode: Option<SearchMode>,
     },
 }
 
@@ -208,6 +210,8 @@ pub enum IndexAction {
 pub enum SearchMode {
     /// Por palabras (FTS5).
     Words,
+    /// Por palabras y por significado, fusionadas por rangos recíprocos.
+    Hybrid,
     /// Por significado: documentos, luego sus títulos y luego sus párrafos.
     Meaning,
     /// Por significado, sólo entre los párrafos.
@@ -218,6 +222,7 @@ impl SearchMode {
     pub fn label(self) -> &'static str {
         match self {
             Self::Words => "por palabras (FTS5)",
+            Self::Hybrid => "híbrida (palabras y significado, fusión por rangos recíprocos)",
             Self::Meaning => "por significado, jerárquica",
             Self::MeaningFlat => "por significado, sólo párrafos",
         }

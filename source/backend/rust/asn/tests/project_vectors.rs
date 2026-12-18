@@ -175,3 +175,23 @@ fn another_profile_has_its_own_vectors() {
     let vector = query(&FakeEmbedder::new(), "salas");
     assert!(project_vectors::search_vectors(repo.path(), &vector, &other, Strategy::Flat, 5).is_err());
 }
+
+#[test]
+fn the_hybrid_search_fuses_words_and_meaning_and_needs_vectors() {
+    let repo = tempfile::tempdir().unwrap();
+    let docs = [("spec-native/specs/salas/SPEC.md", SALAS), ("spec-native/specs/pagos/SPEC.md", PAGOS)];
+    project_index::build(repo.path(), &snapshot(&docs)).unwrap();
+    let embedder = FakeEmbedder::new();
+    let fingerprint = profile_fingerprint("falso", Some("http://embeddings.invalid/v1"));
+    assert!(!project_vectors::has_vectors(repo.path(), &fingerprint));
+    let text = "reembolso de la factura";
+    let vector = query(&embedder, text);
+    assert!(project_vectors::search_hybrid(repo.path(), text, &vector, &fingerprint, 5).is_err());
+
+    project_vectors::vectorize(repo.path(), &embedder).unwrap();
+    assert!(project_vectors::has_vectors(repo.path(), &fingerprint));
+    let hits = project_vectors::search_hybrid(repo.path(), text, &vector, &fingerprint, 3).unwrap();
+    assert_eq!(hits.len(), 3, "la fusión rellena con lo que sólo encuentra una de las dos listas");
+    assert_eq!(hits[0].heading, "Pagos > Reembolsos", "{hits:?}");
+    assert!(hits.windows(2).all(|pair| pair[0].score >= pair[1].score), "ordenados por la fusión");
+}

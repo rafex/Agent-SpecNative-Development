@@ -100,7 +100,7 @@ es parte del diseño y no una optimización.
 ```toml
 id = "TASK-BUSQUEDA-SEMANT-0005"
 title = "Medir la estrategia jerárquica y decidir el valor por defecto"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = ["medicion"]
@@ -108,6 +108,7 @@ dependencies = ["TASK-BUSQUEDA-SEMANT-0003", "TASK-BUSQUEDA-SEMANT-0004"]
 expected_files = ["docs/semantic-search.md"]
 close_criteria = "Con el mismo conjunto de consultas se informa el acierto de FTS5, de un fragmento plano por sección y de la estrategia jerárquica documento, título y párrafo con un modelo de embeddings real, incluida al menos una variante del texto que representa al documento, y se registra la decisión de activar o no cada una por defecto con las cifras."
 validation = ["asn index eval --repo ."]
+completion_evidence = ["docs/semantic-search.md: con las 26 consultas de la 0003, Qwen3-Embedding-0.6B Q8_0 en llama.cpp local y el índice de este repositorio (467 fragmentos), acierto@1 / acierto@5 / MRR@5: FTS5 11/19/0,542; plano por párrafos 11–12/21/0,593–0,612; un fragmento plano por sección 14/21/0,651; jerárquica con el documento representado por título y esquema 13/18/0,596 (4 docs, 8 títulos) y 12/21/0,615 (8/16); variantes del texto del documento: comienzo del texto 10/11/0,404 y centroide de sus párrafos 13/18/0,596 (4/8) y 13/20/0,622 (8/16); híbrida RRF palabras + párrafos 14–15/21–22/0,642–0,657. Los rangos son la diferencia entre asn index eval (vec0) y el script exacto en memoria por empates de párrafos repetidos. Decisión DEC-0011 (reemplaza a DEC-0005): sin --mode, asn index search y eval usan la híbrida (RRF k = 60, 50 candidatos por lista) si hay vectores de un perfil validado y, si no o si el endpoint falla, palabras con aviso; jerárquica y plana quedan como modos explícitos; no se adopta el peso ajustado de «párrafo + 0,5·sección». SPEC-0004 RF-5 actualizado. Código: project_vectors::search_hybrid, fuse, has_vectors; project_search::search_ids; SearchMode::Hybrid y modo automático en memory_commands. Pruebas: fusión (unitaria) y búsqueda híbrida con embedder falso en tests/project_vectors.rs; make ci (Podman) y make check en el host pasan con 297 pruebas. Real: asn index eval sin --mode → «Búsqueda híbrida…» 15/26, 21/26, MRR@5 0,657; sin perfil → palabras; con perfil no validado → palabras y aviso. Script reproducible en source/backend/rust/asn/resources/search_eval/strategies.py."]
 ```
 
 Requiere un endpoint de embeddings real y el consentimiento del usuario para

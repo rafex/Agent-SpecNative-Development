@@ -140,9 +140,12 @@ documento editado sólo envía sus fragmentos nuevos. Si el endpoint falla, el
 desde lo que ya estaba en la caché.
 
 `--mode` elige la búsqueda en `index search` e `index eval`: `words` (por
-palabras, el valor por omisión), `meaning` (por significado: los documentos más
-cercanos, luego sus títulos y luego sus párrafos) o `meaning-flat` (por
-significado, sólo entre los párrafos). Algunos modelos esperan una instrucción
+palabras), `hybrid` (palabras y significado fusionados por rangos recíprocos),
+`meaning` (por significado: los documentos más cercanos, luego sus títulos y
+luego sus párrafos) o `meaning-flat` (por significado, sólo entre los
+párrafos). Sin `--mode` la búsqueda es híbrida si el índice tiene vectores de un
+perfil validado y, si no, por palabras con un aviso. La medición que lo decidió
+está en [Búsqueda en el índice del proyecto](semantic-search.md). Algunos modelos esperan una instrucción
 delante de cada consulta; se configura con `[agent].embedding_query_prefix` o
 `SPECNATIVE_AGENT_EMBEDDING_QUERY_PREFIX` y no se aplica a los documentos.
 

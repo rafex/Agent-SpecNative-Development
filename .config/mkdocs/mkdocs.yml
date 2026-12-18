@@ -37,6 +37,7 @@ nav:
   - Primeros pasos: getting-started.md
   - Guía de uso: using-agent.md
   - Memoria e historial: history-and-sqlite.md
+  - Búsqueda en el índice: semantic-search.md
   - Desarrollo: development.md
   - Referencia:
       - CLI y configuración: man_asn.md

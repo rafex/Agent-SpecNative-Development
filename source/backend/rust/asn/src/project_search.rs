@@ -93,6 +93,15 @@ pub fn search(repo: &Path, query: &str, limit: usize) -> Result<Vec<Hit>, IndexN
     Ok(rows)
 }
 
+/// Los ids de los `limit` párrafos con más peso para `query` por palabras, en orden.
+pub fn search_ids(connection: &Connection, query: &str, limit: usize) -> rusqlite::Result<Vec<i64>> {
+    let Some(match_expression) = fts_query(query) else { return Ok(Vec::new()) };
+    let mut statement = connection.prepare(&format!(
+        "SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts, {HEADING_WEIGHT:?}, {TEXT_WEIGHT:?}) LIMIT ?"
+    ))?;
+    statement.query_map(rusqlite::params![match_expression, limit as i64], |row| row.get(0))?.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
