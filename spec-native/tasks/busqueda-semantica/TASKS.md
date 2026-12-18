@@ -55,7 +55,7 @@ incluye el texto de los documentos, no sólo el export.
 ```toml
 id = "TASK-BUSQUEDA-SEMANT-0003"
 title = "Conjunto de evaluación y línea base de FTS5"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = ["medicion"]
@@ -63,6 +63,7 @@ dependencies = ["TASK-BUSQUEDA-SEMANT-0002"]
 expected_files = ["pilot/tests/search_eval/queries.json", "pilot/src/specnative_pilot/search_eval.py", "pilot/tests/test_search_eval.py"]
 close_criteria = "Hay al menos 20 consultas con el fragmento esperado, redactadas sin copiar el texto del documento, y un comando que informa acierto en el primer resultado y entre los 5 primeros para FTS5; la cifra queda registrada como evidencia."
 validation = ["pytest -q pilot/tests/test_search_eval.py"]
+completion_evidence = ["Port a Rust (el piloto se retiró, DEC-0009): resources/search_eval/queries.json en el crate con 26 consultas, cada una con sus fragmentos válidos (documento y, opcionalmente, prefijo de la ruta de títulos); src/search_eval.rs calcula el puesto del primer acierto, acierto@1, acierto@5 y MRR@5; asn index eval <consultas.json> --repo . lo informa junto con las consultas que fallaron. tests/search_eval_set.rs exige al menos 20 consultas, que cada fragmento esperado exista en spec-native/ y que ninguna consulta comparta cuatro palabras seguidas con su documento esperado (una se reescribió por eso); 4 pruebas unitarias del cálculo y una de la CLI. make ci pasa con 288 pruebas. Línea base FTS5 (índice reconstruido el 2026-12-17: 464 fragmentos, 4 specs, 66 tareas, 10 decisiones): acierto en el primer resultado 11/26 (42 %), entre los 5 primeros 18/26 (69 %), MRR@5 0,529. Las 8 consultas que FTS5 no encuentra entre las 5 primeras son de vocabulario distinto (p. ej. «implementación en Python» frente a «piloto», «código inseguro» frente a «unsafe», «modelo de vectores» frente a «embeddings»): FTS5 no basta a esta escala y los vectores (TASK-BUSQUEDA-SEMANT-0004) siguen justificados."]
 ```
 
 Mide antes de construir los vectores: si FTS5 ya acierta casi todo a esta

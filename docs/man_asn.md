@@ -124,6 +124,7 @@ entera y se puede borrar sin perder nada.
 asn index build --repo .     # reconstruye el índice de forma atómica
 asn index status --repo .    # termina con 0 si está al día y con 1 si no
 asn index search "dependencias entre tareas" --repo .   # busca por palabras
+asn index eval source/backend/rust/asn/resources/search_eval/queries.json --repo .  # mide la búsqueda
 ```
 
 `asn index search` devuelve los párrafos que mejor coinciden, con su documento y
@@ -132,6 +133,14 @@ documento se guarda en tres niveles enlazados (el documento, sus títulos y los
 párrafos de cada título) y la búsqueda por palabras recorre los párrafos. El
 índice detecta también los cambios en el texto de los documentos, no sólo en sus
 metadatos.
+
+`asn index eval` mide la búsqueda con un conjunto de consultas en JSON. Cada
+consulta indica los fragmentos que deberían salir: el documento y, si se quiere,
+el comienzo de su ruta de títulos. El comando informa cuántas aciertan en el
+primer resultado y entre los cinco primeros, el MRR y qué consultas fallaron. El
+conjunto del proyecto está en `resources/search_eval/queries.json` del crate; sus
+pruebas exigen al menos 20 consultas y que ninguna copie cuatro palabras
+seguidas del documento que debe encontrar.
 
 Se alimenta de `export_index(detailed=True)` del MCP del framework. Con un MCP
 que aún no lo ofrece, indexa las specs y avisa de lo que falta.

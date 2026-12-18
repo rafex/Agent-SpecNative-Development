@@ -33,6 +33,7 @@ pub mod project_index;
 pub mod project_search;
 pub mod project_setup;
 pub mod provider_check;
+pub mod search_eval;
 pub mod secret_setup;
 pub mod secrets;
 pub mod session;

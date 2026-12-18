@@ -161,6 +161,32 @@ pub async fn run_index<T: Terminal>(cli: &Cli, action: &IndexAction, ctx: &Conte
                 0
             }
         },
+        IndexAction::Eval { queries } => {
+            let set = match std::fs::read_to_string(queries)
+                .map_err(|e| e.to_string())
+                .and_then(|text| serde_json::from_str::<crate::search_eval::EvalSet>(&text).map_err(|e| e.to_string()))
+            {
+                Ok(set) => set,
+                Err(error) => {
+                    term.say(&format!("No se pudo leer el conjunto de evaluación {}: {error}", queries.display()));
+                    return 2;
+                }
+            };
+            match crate::search_eval::evaluate(&set, |query, limit| project_search::search(&repo, query, limit)) {
+                Ok(report) => {
+                    term.say(&format!(
+                        "Búsqueda por palabras (FTS5) en {}",
+                        relative(&repo, &project_index::index_path(&repo))
+                    ));
+                    term.say(&report.render());
+                    0
+                }
+                Err(error) => {
+                    term.say(&format!("No se puede evaluar: {error}."));
+                    1
+                }
+            }
+        }
         IndexAction::Status => {
             let target = relative(&repo, &project_index::index_path(&repo));
             let stored = project_index::stored(&repo);

@@ -1,0 +1,282 @@
+{
+  "description": "Consultas de evaluación de la búsqueda del índice del proyecto (TASK-BUSQUEDA-SEMANT-0003). Cada consulta se redactó con otras palabras; expected lista los fragmentos válidos: documento y, si se indica, el prefijo de su ruta de títulos.",
+  "queries": [
+    {
+      "query": "¿Dónde guardo cifrada la clave del proveedor y sirve para todos mis repositorios?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0001-credenciales-asn-globales-y-por-proyecto-con-sop.md"
+        }
+      ]
+    },
+    {
+      "query": "¿Por qué se abandonó la implementación en Python del asistente?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0009-retirar-el-piloto-python-asn-es-solo-el-crate.md"
+        },
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0036"
+        }
+      ]
+    },
+    {
+      "query": "¿Qué evita que la IA quite un apartado del documento sin permiso?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0010-propuestas-por-seccion-asn-compone-el-documento.md"
+        },
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0042"
+        }
+      ]
+    },
+    {
+      "query": "¿Alguna parte del programa usa código inseguro y por qué se permite?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0008-unsafe-code-deny-con-una-unica-excepcion-ffi.md"
+        }
+      ]
+    },
+    {
+      "query": "¿Con qué bibliotecas se reescribió el asistente en el lenguaje compilado?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0007-migrar-asn-a-rust-con-rig-y-rmcp-en-source.md"
+        },
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0002"
+        }
+      ]
+    },
+    {
+      "query": "¿El asistente lleva su propio servidor de herramientas o usa el que se instala una vez por usuario?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0006-el-agente-consume-el-mcp-global-que-despliega.md"
+        },
+        {
+          "path": "spec-native/tasks/contexto-eficiente/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-CONTEXTO-EFICIEN-0004"
+        }
+      ]
+    },
+    {
+      "query": "¿En cuántos niveles se trocea un texto para calcular sus vectores?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0005-estrategia-de-embedding-jerarquica-documento-titulo-parrafo.md"
+        }
+      ]
+    },
+    {
+      "query": "¿Dónde viven las sentencias que crean las tablas y cómo se aplican las nuevas versiones?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0003-esquema-sql-en-archivos-compartidos-e-indice-del-proyecto.md"
+        },
+        {
+          "path": "spec-native/tasks/base-sqlite/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-BASE-SQLITE-0001"
+        },
+        {
+          "path": "spec-native/specs/base-sqlite/SPEC.md",
+          "heading": "SPEC.md > Requisitos funcionales"
+        }
+      ]
+    },
+    {
+      "query": "¿Qué ayuda reciben quienes empiezan sin que cambie lo que dicen los documentos?",
+      "expected": [
+        {
+          "path": "spec-native/decisions/DEC-0002-contexto-por-niveles-y-capa-para-novatos-que.md"
+        },
+        {
+          "path": "spec-native/tasks/contexto-eficiente/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-CONTEXTO-EFICIEN-0006"
+        }
+      ]
+    },
+    {
+      "query": "Si no tengo el servidor instalado, ¿se baja de GitHub comprobando su suma?",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0037"
+        }
+      ]
+    },
+    {
+      "query": "Recorrer lo que escribí antes con las flechas y completar con el tabulador",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0043"
+        },
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0025"
+        },
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0015"
+        }
+      ]
+    },
+    {
+      "query": "Ver el texto que devolvió el modelo cuando falla el diagnóstico con herramientas",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0044"
+        }
+      ]
+    },
+    {
+      "query": "El proveedor contesta que hago demasiadas peticiones, ¿se vuelve a intentar sola?",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0038"
+        }
+      ]
+    },
+    {
+      "query": "Avisar una única vez que no hay búsqueda por parecido aunque abra varias conversaciones",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0029"
+        }
+      ]
+    },
+    {
+      "query": "Medir cuántas veces acierta la búsqueda por términos antes de añadir vectores",
+      "expected": [
+        {
+          "path": "spec-native/tasks/busqueda-semantica/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-BUSQUEDA-SEMANT-0003"
+        }
+      ]
+    },
+    {
+      "query": "No volver a pedir vectores al proveedor cuando un fragmento no cambió",
+      "expected": [
+        {
+          "path": "spec-native/tasks/busqueda-semantica/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-BUSQUEDA-SEMANT-0004"
+        }
+      ]
+    },
+    {
+      "query": "¿Qué ocurre con la búsqueda si nadie configuró un modelo de vectores?",
+      "expected": [
+        {
+          "path": "spec-native/specs/busqueda-semantica/SPEC.md",
+          "heading": "SPEC.md > Requisitos no funcionales"
+        },
+        {
+          "path": "spec-native/specs/busqueda-semantica/SPEC.md",
+          "heading": "SPEC.md > Requisitos funcionales"
+        }
+      ]
+    },
+    {
+      "query": "¿Cuánto debe tardar regenerar la base derivada con mil tareas?",
+      "expected": [
+        {
+          "path": "spec-native/specs/base-sqlite/SPEC.md",
+          "heading": "SPEC.md > Requisitos no funcionales"
+        }
+      ]
+    },
+    {
+      "query": "Escribí el nombre de una iniciativa casi igual a otra que ya existía",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0015"
+        },
+        {
+          "path": "spec-native/specs/agente-specnative/SPEC.md",
+          "heading": "SPEC.md > Criterios de aceptación"
+        }
+      ]
+    },
+    {
+      "query": "Interrumpir con Ctrl+C la configuración de la clave sin que quede un archivo a medias",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0008"
+        }
+      ]
+    },
+    {
+      "query": "¿Cómo sé de qué commit salió el binario que tengo instalado?",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0017"
+        }
+      ]
+    },
+    {
+      "query": "Consultar qué modelos ofrece el proveedor configurado",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0023"
+        }
+      ]
+    },
+    {
+      "query": "Detectar automáticamente código repetido antes de aceptar un cambio",
+      "expected": [
+        {
+          "path": "spec-native/tasks/contexto-eficiente/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-CONTEXTO-EFICIEN-0009"
+        },
+        {
+          "path": "spec-native/tasks/contexto-eficiente/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-CONTEXTO-EFICIEN-0010"
+        }
+      ]
+    },
+    {
+      "query": "Las herramientas que modifican archivos sólo se activan si se piden expresamente",
+      "expected": [
+        {
+          "path": "spec-native/tasks/contexto-eficiente/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-CONTEXTO-EFICIEN-0007"
+        }
+      ]
+    },
+    {
+      "query": "Guardar el nombre del modelo y la URL fuera del archivo cifrado",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0028"
+        }
+      ]
+    },
+    {
+      "query": "Repetir el paso cuando el modelo responde en blanco, con menos razonamiento",
+      "expected": [
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0020"
+        },
+        {
+          "path": "spec-native/tasks/agente-specnative/TASKS.md",
+          "heading": "TASKS.md > Tareas > TASK-AGENTE-SPECNATIV-0019"
+        }
+      ]
+    }
+  ]
+}

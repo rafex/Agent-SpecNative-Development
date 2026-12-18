@@ -216,6 +216,22 @@ async fn index_search_and_status_without_an_index_exit_with_one_and_do_not_need_
     assert!(out.contains(".specnative/agent/index.sqlite3: no existe: ejecuta `asn index build`"), "{out}");
 }
 
+#[tokio::test]
+async fn index_eval_reads_the_query_set_and_needs_a_built_index() {
+    let h = harness(&[]);
+    let repo = h.repo.path().to_str().unwrap();
+    let set = h.repo.path().join("consultas.json");
+    std::fs::write(&set, r#"{"queries": [{"query": "algo", "expected": [{"path": "a.md"}]}]}"#).unwrap();
+    let (code, out) = run_cli(&h, &["index", "eval", set.to_str().unwrap(), "--repo", repo]).await;
+    assert_eq!(code, 1);
+    assert!(out.contains("No se puede evaluar: el índice no existe"), "{out}");
+
+    std::fs::write(&set, "no es json").unwrap();
+    let (code, out) = run_cli(&h, &["index", "eval", set.to_str().unwrap(), "--repo", repo]).await;
+    assert_eq!(code, 2);
+    assert!(out.contains("No se pudo leer el conjunto de evaluación"), "{out}");
+}
+
 fn embedding_reply(vector: &[f32]) -> String {
     json!({"data": [{"embedding": vector, "index": 0}], "usage": {"prompt_tokens": 6, "total_tokens": 6}}).to_string()
 }

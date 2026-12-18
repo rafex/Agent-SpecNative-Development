@@ -189,6 +189,11 @@ pub enum IndexAction {
         #[arg(long, default_value_t = 5)]
         limit: usize,
     },
+    /// Mide la búsqueda con un conjunto de consultas (JSON) y sus respuestas esperadas.
+    Eval {
+        /// Archivo con las consultas; ver resources/search_eval/queries.json.
+        queries: PathBuf,
+    },
 }
 
 /// Lo que la CLI necesita del mundo exterior; en pruebas se reemplaza.

@@ -3,17 +3,17 @@
 state = "in_progress"
 agent = "claude"
 initiative = "busqueda-semantica"
-task = "TASK-BUSQUEDA-SEMANT-0003"
-intent = "La iniciativa agente-specnative no tiene tareas abiertas: ASN en Rust está en main con los escenarios de SPEC-0001 cubiertos (TASK-0005). Siguiente: línea base de FTS5 para la búsqueda semántica."
-last_updated = "2026-12-18T00:10:55Z"
+task = "TASK-BUSQUEDA-SEMANT-0004"
+intent = "Línea base de FTS5 medida: 42 % en el primer resultado y 69 % entre los cinco primeros con 26 consultas. Siguiente: vectores jerárquicos con caché de embeddings."
+last_updated = "2026-12-18T00:28:29Z"
 +++
 
 # Active Session
 
 ## Current state
 
-La iniciativa agente-specnative no tiene tareas abiertas: ASN en Rust está en main con los escenarios de SPEC-0001 cubiertos (TASK-0005). Siguiente: línea base de FTS5 para la búsqueda semántica.
+Línea base de FTS5 medida: 42 % en el primer resultado y 69 % entre los cinco primeros con 26 consultas. Siguiente: vectores jerárquicos con caché de embeddings.
 
 ## Next steps
 
-1. busqueda-semantica 0003 conjunto de evaluación y línea base FTS5. 2. 0004 vectores jerárquicos. 3. 0005 medir y decidir. 4. contexto-eficiente 0008: comprobar si el release v0.11.0 ya la cumple.
+1. TASK-BUSQUEDA-SEMANT-0004 vectores en el índice (necesita un endpoint de embeddings para medir). 2. 0005 medir el híbrido con asn index eval. 3. 0006 contrato SQLite.
