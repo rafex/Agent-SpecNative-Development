@@ -34,6 +34,34 @@ pub fn embedding_endpoint(
     (key, base)
 }
 
+/// El embedder del perfil configurado y probado con `asn --test-embeddings`, o por qué no lo hay.
+///
+/// Lo usa el índice del proyecto. Con el historial desactivado no hay dónde se anotó la prueba,
+/// así que basta con que el perfil esté configurado.
+pub fn tested_embedder(
+    env: &Env,
+    config: &Config,
+    chat: impl FnOnce() -> Option<ResolvedCredentials>,
+) -> Result<HttpEmbedder, String> {
+    let Some(model) = config.embedding_model.as_deref().filter(|model| !model.is_empty()) else {
+        return Err(
+            "no hay perfil de embeddings: configura [agent].embedding_model o SPECNATIVE_AGENT_EMBEDDING_MODEL".into(),
+        );
+    };
+    let (key, base) = embedding_endpoint(env, config, chat);
+    let Some(key) = key.filter(|key| !key.is_empty()) else {
+        return Err("falta la credencial del endpoint de embeddings".into());
+    };
+    if config.history {
+        let tested = HistoryStore::open(&database_path(&config.repo, "memory"))
+            .is_ok_and(|store| store.embedding_profile_was_tested(model, base.as_deref()));
+        if !tested {
+            return Err("el perfil de embeddings no está validado: ejecuta `asn --test-embeddings`".into());
+        }
+    }
+    Ok(HttpEmbedder::new(key, model, base))
+}
+
 /// El historial de la sesión, y un aviso si no se pudo abrir.
 ///
 /// La búsqueda vectorial sólo se activa con un perfil de embeddings configurado y validado con

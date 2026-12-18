@@ -32,6 +32,7 @@ pub mod process;
 pub mod project_index;
 pub mod project_search;
 pub mod project_setup;
+pub mod project_vectors;
 pub mod provider_check;
 pub mod search_eval;
 pub mod secret_setup;

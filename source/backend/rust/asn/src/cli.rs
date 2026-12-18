@@ -188,12 +188,37 @@ pub enum IndexAction {
         query: String,
         #[arg(long, default_value_t = 5)]
         limit: usize,
+        #[arg(long, value_enum, default_value_t = SearchMode::Words)]
+        mode: SearchMode,
     },
     /// Mide la búsqueda con un conjunto de consultas (JSON) y sus respuestas esperadas.
     Eval {
         /// Archivo con las consultas; ver resources/search_eval/queries.json.
         queries: PathBuf,
+        #[arg(long, value_enum, default_value_t = SearchMode::Words)]
+        mode: SearchMode,
     },
+}
+
+/// Cómo busca `asn index search` (y qué mide `asn index eval`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum SearchMode {
+    /// Por palabras (FTS5).
+    Words,
+    /// Por significado: documentos, luego sus títulos y luego sus párrafos.
+    Meaning,
+    /// Por significado, sólo entre los párrafos.
+    MeaningFlat,
+}
+
+impl SearchMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Words => "por palabras (FTS5)",
+            Self::Meaning => "por significado, jerárquica",
+            Self::MeaningFlat => "por significado, sólo párrafos",
+        }
+    }
 }
 
 /// Lo que la CLI necesita del mundo exterior; en pruebas se reemplaza.
@@ -225,15 +250,7 @@ pub async fn run<T: Terminal>(cli: Cli, ctx: &Context, term: &mut T, prompter: &
         Some(Command::Models) | None => {}
     }
     let repo = cli.repo.as_deref().map_or_else(|| resolve_project_repo(&ctx.cwd), resolved);
-    let options = LoadOptions {
-        config_path: cli.config.clone(),
-        question_mode: cli.question_mode.map(|m| m.as_str().to_owned()),
-        mcp_python: cli.mcp_python.clone(),
-        mcp_script: cli.mcp_script.clone(),
-        secrets_backend: cli.secrets_backend.map(Into::into),
-        secrets_file: cli.secrets_file.clone(),
-        gopass_file: cli.gopass_file.clone(),
-    };
+    let options = load_options(&cli);
     let config = match load_config(&repo, &options, &ctx.env) {
         Ok(config) => config,
         Err(error) => {
@@ -475,6 +492,19 @@ async fn run_models<T: Terminal>(
 /// Dónde viven los registros de evaluación: `TMPDIR` si está definido, si no el temporal del sistema.
 fn eval_dir(ctx: &Context) -> PathBuf {
     ctx.env.get("TMPDIR").filter(|value| !value.is_empty()).map_or_else(std::env::temp_dir, PathBuf::from)
+}
+
+/// Opciones de carga de la configuración que vienen de la línea de órdenes.
+pub(crate) fn load_options(cli: &Cli) -> LoadOptions {
+    LoadOptions {
+        config_path: cli.config.clone(),
+        question_mode: cli.question_mode.map(|m| m.as_str().to_owned()),
+        mcp_python: cli.mcp_python.clone(),
+        mcp_script: cli.mcp_script.clone(),
+        secrets_backend: cli.secrets_backend.map(Into::into),
+        secrets_file: cli.secrets_file.clone(),
+        gopass_file: cli.gopass_file.clone(),
+    }
 }
 
 fn connector(ctx: &Context, config: &Config) -> ProcessConnector {

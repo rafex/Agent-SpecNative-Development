@@ -25,8 +25,10 @@ macro_rules! sql {
 
 pub const MEMORY: Schema = Schema { name: "memory", files: &[sql!("memory", "0001_memory.sql")] };
 
-pub const INDEX: Schema =
-    Schema { name: "index", files: &[sql!("index", "0001_index.sql"), sql!("index", "0002_search.sql")] };
+pub const INDEX: Schema = Schema {
+    name: "index",
+    files: &[sql!("index", "0001_index.sql"), sql!("index", "0002_search.sql"), sql!("index", "0003_embeddings.sql")],
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DatabaseError {

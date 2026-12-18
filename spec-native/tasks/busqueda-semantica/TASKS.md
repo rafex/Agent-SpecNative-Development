@@ -74,7 +74,7 @@ escala, los vectores se aplazan y queda registrado por qué.
 ```toml
 id = "TASK-BUSQUEDA-SEMANT-0004"
 title = "Vectores jerárquicos en el índice con caché de embeddings"
-state = "todo"
+state = "done"
 priority = "p1"
 owner = "rafex"
 labels = ["sqlite-vec", "indice"]
@@ -82,6 +82,7 @@ dependencies = ["TASK-BUSQUEDA-SEMANT-0001", "TASK-BUSQUEDA-SEMANT-0002"]
 expected_files = ["pilot/src/specnative_pilot/resources/sql/index/0003_embeddings.sql", "pilot/src/specnative_pilot/project_index.py", "pilot/src/specnative_pilot/project_search.py", "pilot/tests/test_project_vectors.py"]
 close_criteria = "Con un perfil de embeddings probado, build vectoriza documento, títulos y párrafos en una tabla vec0 por nivel y huella usando una caché por hash y huella; reconstruir sin cambios hace 0 peticiones; un documento modificado vectoriza sólo sus fragmentos cambiados; un endpoint caído deja el índice construido con aviso; search recorre documento, título y párrafo y devuelve párrafos con su título y documento."
 validation = ["pytest -q pilot/tests/test_project_vectors.py"]
+completion_evidence = ["Port a Rust (el piloto se retiró): resources/sql/index/0003_embeddings.sql (caché embeddings: text_hash, fingerprint, dimension, vector); project_index::build copia la caché del índice anterior antes del renombrado atómico; src/project_vectors.rs vectoriza «título + texto» de cada fragmento (la misma entrada que cubre text_hash), rellena una tabla vec0 por nivel y huella (chunk_vectors_<nivel>_<huella>, metadato parent_id) y busca documento → títulos de esos documentos → párrafos de esos títulos, o sólo párrafos. sqlite-vec 0.1.9 admite filtros = e IN sobre columnas de metadatos (comprobado), así que cada paso se restringe dentro del KNN. asn index build vectoriza si hay perfil probado; asn index search/eval aceptan --mode words|meaning|meaning-flat; nuevo [agent].embedding_query_prefix para modelos que esperan una instrucción en la consulta. tests/project_vectors.rs (5, embedder falso): cada fragmento se vectoriza una vez y reconstruir sin cambios hace 0 peticiones; un documento editado envía sólo sus fragmentos nuevos; un endpoint caído deja la búsqueda por palabras, rechaza la de significado y el siguiente intento continúa desde la caché; el recorrido devuelve el párrafo correcto con su título y documento; otro perfil no ve estos vectores. make ci (Podman) pasa con 293 pruebas; docs/sqlite-contract.md regenerado. Real, con llama.cpp local (Qwen3-Embedding-0.6B Q8_0, SHA-256 verificado, --embedding --pooling last, CPU) sobre este repositorio: primer build 465 vectores de dimensión 1024 con 391 peticiones en 27 min 32 s; segundo build sin cambios 0 peticiones y 391 de la caché en 3,9 s. Medición inicial con el conjunto de la 0003 (26 consultas): palabras 42 % / 69 % / MRR 0,529; significado jerárquico 50 % / 69 % / 0,596; significado sólo párrafos 50 % / 81 % / 0,641 (acierto@1 / acierto@5 / MRR@5). La comparación con el híbrido y la elección del valor por omisión quedan para TASK-BUSQUEDA-SEMANT-0005."]
 ```
 
 La caché es una tabla normal (`embeddings`: hash, huella, vector) que sobrevive a

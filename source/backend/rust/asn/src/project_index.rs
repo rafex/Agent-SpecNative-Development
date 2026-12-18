@@ -459,6 +459,9 @@ pub fn build(repo: &Path, captured: &Snapshot) -> Result<IndexReport, IndexError
             return Err(error);
         }
     };
+    // La caché de embeddings sobrevive a la reconstrucción; si no se puede copiar, sólo se pierde
+    // la caché (los vectores se volverán a pedir), nunca el índice.
+    let _ = carry_embedding_cache(&scratch, &target);
     restrict(&scratch, 0o600);
     std::fs::rename(&scratch, &target).map_err(|source| IndexError::Io { path: target.clone(), source })?;
     Ok(IndexReport {
@@ -468,6 +471,31 @@ pub fn build(repo: &Path, captured: &Snapshot) -> Result<IndexReport, IndexError
         warnings: captured.warnings.clone(),
         dangling_dependencies: dangling,
     })
+}
+
+/// Copia la caché de embeddings del índice anterior (si lo hay y la tiene) al recién construido.
+fn carry_embedding_cache(scratch: &Path, previous: &Path) -> Result<usize, rusqlite::Error> {
+    if !previous.exists() {
+        return Ok(0);
+    }
+    let connection = Connection::open(scratch)?;
+    connection.execute("ATTACH DATABASE ? AS previous", [previous.to_string_lossy()])?;
+    let has_cache: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM previous.sqlite_master WHERE type = 'table' AND name = 'embeddings')",
+        [],
+        |row| row.get(0),
+    )?;
+    let copied = if has_cache {
+        connection.execute(
+            "INSERT OR IGNORE INTO embeddings (text_hash, fingerprint, dimension, vector) \
+             SELECT text_hash, fingerprint, dimension, vector FROM previous.embeddings",
+            [],
+        )?
+    } else {
+        0
+    };
+    connection.execute("DETACH DATABASE previous", [])?;
+    Ok(copied)
 }
 
 /// Lo que el índice guardado dice de sí mismo.

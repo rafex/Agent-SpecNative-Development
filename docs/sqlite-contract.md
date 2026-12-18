@@ -107,7 +107,7 @@ table turns
 
 <!-- schema:index:begin -->
 ```text
-user_version = 2
+user_version = 3
 table chunks
   id INTEGER PRIMARY KEY
   parent_id INTEGER
@@ -125,6 +125,11 @@ table decisions
   title TEXT
   status TEXT
   path TEXT NOT NULL
+table embeddings
+  text_hash TEXT NOT NULL PRIMARY KEY
+  fingerprint TEXT NOT NULL PRIMARY KEY
+  dimension INTEGER NOT NULL
+  vector BLOB NOT NULL
 table links
   source TEXT NOT NULL PRIMARY KEY
   target TEXT NOT NULL PRIMARY KEY
@@ -171,7 +176,10 @@ index tasks_by_initiative ON tasks
 ## Fuera del control de `user_version`
 
 `memory.sqlite3` también contiene tablas virtuales `memory_vectors_<huella>`
-(`vec0`, de la extensión `sqlite-vec`), una por perfil de embeddings. Las crea el
+(`vec0`, de la extensión `sqlite-vec`), una por perfil de embeddings, e
+`index.sqlite3` contiene `chunk_vectors_<nivel>_<huella>` (nivel `document`,
+`heading` o `paragraph`; columna de metadatos `parent_id`), rellenadas desde la
+tabla `embeddings` después de cada `asn index build`. Las crea el
 agente en ejecución, no los archivos `.sql`, y la extensión es opcional: sin ella
 el historial funciona igual. Una implementación en Rust que no cargue
 `sqlite-vec` debe ignorar esas tablas sin borrarlas. Las claves de `metadata`
@@ -184,6 +192,11 @@ describen en [Memoria e historial en SQLite](history-and-sqlite.md).
 - Se reconstruye entero, nunca se actualiza parcialmente: se construye en un
   archivo temporal (`index.sqlite3.building`) y se reemplaza con un renombrado
   atómico al terminar. Si la construcción falla, el índice anterior queda intacto.
+- La única excepción es la caché `embeddings` (`text_hash`, huella del perfil,
+  dimensión y vector en `float32` little-endian): se copia del índice anterior al
+  nuevo antes del renombrado, de modo que un fragmento sin cambios no se vuelve a
+  enviar al endpoint. Tras vectorizar se borran de la caché las filas de ese perfil
+  que ya no usa ningún fragmento; las de otros perfiles se conservan.
 - Se alimenta de `export_index(detailed=true)` del MCP de SpecNative, no de
   parsear los Markdown otra vez. Si el MCP no devuelve `tasks`, se indexa lo
   disponible y se avisa.

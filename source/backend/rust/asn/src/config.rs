@@ -103,6 +103,9 @@ pub struct Config {
     pub gopass_file: PathBuf,
     pub embedding_model: Option<String>,
     pub embedding_api_base: Option<String>,
+    /// Texto que se antepone a cada consulta antes de vectorizarla (algunos modelos, como
+    /// Qwen3-Embedding, esperan una instrucción); los documentos se vectorizan sin él.
+    pub embedding_query_prefix: Option<String>,
     pub embedding_api_key_env: Option<String>,
     pub service_tier: Option<ServiceTier>,
     /// `[agent].enable_thinking`: sin definir no se envía nada al proveedor.
@@ -257,6 +260,8 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
         non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_API_BASE", &agent, "embedding_api_base")?);
     let embedding_api_key_env =
         non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_API_KEY_ENV", &agent, "embedding_api_key_env")?);
+    let embedding_query_prefix =
+        non_empty(text_setting(env, "SPECNATIVE_AGENT_EMBEDDING_QUERY_PREFIX", &agent, "embedding_query_prefix")?);
     let service_tier = non_empty(text_setting(env, "SPECNATIVE_AGENT_SERVICE_TIER", &agent, "service_tier")?)
         .map(|tier| ServiceTier::parse(&tier.to_lowercase()))
         .transpose()?;
@@ -317,6 +322,7 @@ pub fn load_config(repo: &Path, options: &LoadOptions, env: &Env) -> Result<Conf
         gopass_file,
         embedding_model,
         embedding_api_base,
+        embedding_query_prefix,
         embedding_api_key_env,
         service_tier,
         enable_thinking,

@@ -124,8 +124,30 @@ entera y se puede borrar sin perder nada.
 asn index build --repo .     # reconstruye el índice de forma atómica
 asn index status --repo .    # termina con 0 si está al día y con 1 si no
 asn index search "dependencias entre tareas" --repo .   # busca por palabras
+asn index search "cómo se cancela una reserva" --mode meaning --repo .  # por significado
 asn index eval source/backend/rust/asn/resources/search_eval/queries.json --repo .  # mide la búsqueda
 ```
+
+Con un perfil de embeddings validado (`asn --test-embeddings`), `asn index build`
+también vectoriza cada fragmento: el documento, sus títulos y sus párrafos. Los
+vectores se guardan en una caché por hash del texto y perfil que sobrevive a las
+reconstrucciones, así que reconstruir sin cambios no hace ninguna petición y un
+documento editado sólo envía sus fragmentos nuevos. Si el endpoint falla, el
+índice queda construido para buscar por palabras y el siguiente `build` continúa
+desde lo que ya estaba en la caché.
+
+`--mode` elige la búsqueda en `index search` e `index eval`: `words` (por
+palabras, el valor por omisión), `meaning` (por significado: los documentos más
+cercanos, luego sus títulos y luego sus párrafos) o `meaning-flat` (por
+significado, sólo entre los párrafos). Algunos modelos esperan una instrucción
+delante de cada consulta; se configura con `[agent].embedding_query_prefix` o
+`SPECNATIVE_AGENT_EMBEDDING_QUERY_PREFIX` y no se aplica a los documentos.
+
+Un servidor local de llama.cpp sirve embeddings con `--embedding` (por ejemplo,
+`llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --embedding --pooling last --port
+8081`). Configura `embedding_api_base = "http://127.0.0.1:8081/v1"`; ASN exige
+una credencial aunque el servidor no la compruebe, así que apunta
+`embedding_api_key_env` a una variable con cualquier valor.
 
 `asn index search` devuelve los párrafos que mejor coinciden, con su documento y
 su título, sin abrir los archivos completos y sin llamar a ningún modelo. Cada
