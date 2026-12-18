@@ -5,7 +5,7 @@ artifact_type = "task_file"
 initiative = "busqueda-semantica"
 spec_id = "SPEC-0004"
 owner = "rafex"
-state = "todo"
+state = "done"
 ```
 
 ## Tareas

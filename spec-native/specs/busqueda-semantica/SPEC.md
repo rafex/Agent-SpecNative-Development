@@ -3,10 +3,10 @@
 ```toml
 artifact_type = "spec"
 id            = "SPEC-0004"
-state         = "active"
+state         = "done"
 owner         = "rafex"
 created_at    = "2026-12-16"
-updated_at    = "2026-12-16"
+updated_at    = "2026-12-18"
 replaces      = "none"
 related_tasks = ["TASK-BUSQUEDA-SEMANT-0001", "TASK-BUSQUEDA-SEMANT-0002", "TASK-BUSQUEDA-SEMANT-0003", "TASK-BUSQUEDA-SEMANT-0004", "TASK-BUSQUEDA-SEMANT-0005", "TASK-BUSQUEDA-SEMANT-0006"]
 related_decisions = ["DEC-0004", "DEC-0005", "DEC-0003", "DEC-0011"]
